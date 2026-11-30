@@ -283,7 +283,7 @@ export default function UserManagement() {
     reload();
     setActionToast({
       type: "success",
-      message: t("superadmin.users.delete.success", { name: user.name, days: data?.graceDays ?? 30 }),
+      message: t(data?.completed === false ? "superadmin.users.delete.successPending" : "superadmin.users.delete.success", { name: user.name }),
     });
   };
 

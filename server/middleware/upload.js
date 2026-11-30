@@ -229,8 +229,27 @@ const rollback = (req) => {
   }
 };
 
+// Profile photos are public. Re-encode JPEG/PNG/WEBP through sharp so EXIF
+// (including GPS from phone cameras) is dropped; .rotate() keeps the visible
+// orientation. Other types are left exactly as they were.
+const REENCODE_FORMATS = { "image/jpeg": "jpeg", "image/jpg": "jpeg", "image/png": "png", "image/webp": "webp" };
+const stripImageMetadata = async (file) => {
+  const format = REENCODE_FORMATS[String(file.mimetype || "").toLowerCase()];
+  if (!format || !file.buffer) return;
+  const sharp = require("sharp");
+  file.buffer = await sharp(file.buffer).rotate().toFormat(format).toBuffer();
+  file.size = file.buffer.length;
+};
+
 // Every file on the request goes to one category. Sets file.storedValue.
 const persistUploads = (category) => async (req, res, next) => {
+  if (category === "avatar") {
+    try {
+      for (const file of collectFiles(req)) await stripImageMetadata(file);
+    } catch {
+      return res.status(400).json({ message: "This image could not be processed. Try a different JPG, PNG or WEBP file." });
+    }
+  }
   try {
     req.uploadedObjects = req.uploadedObjects || [];
     for (const file of collectFiles(req)) {

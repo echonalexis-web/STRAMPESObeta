@@ -11,7 +11,7 @@ import "../styles/public-navbar.css";
 // one button. Used by pages a signed-in user reaches (e.g. change password).
 export default function PublicNavbar({ action = null }) {
   const { t } = useTranslation();
-  const { pathname, hash } = useLocation();
+  const { pathname } = useLocation();
   const [openPanel, setOpenPanel] = useState(null);
   const navRef = useRef(null);
   const registerRef = useRef(null);
@@ -22,10 +22,11 @@ export default function PublicNavbar({ action = null }) {
 
   const closePanels = () => setOpenPanel(null);
   const links = [
-    { to: "/", label: t("common.home"), active: pathname === "/" && hash !== "#available-jobs" },
+    { to: "/", label: t("common.home"), active: pathname === "/" },
     { to: "/about", label: t("common.about"), active: pathname === "/about" },
     { to: "/news", label: t("common.news"), active: pathname === "/news" || pathname.startsWith("/news/") },
-    { to: "/#available-jobs", label: t("common.availableJobs"), active: pathname === "/" && hash === "#available-jobs" },
+    // Opens the full public catalog of jobs (not just the Home page block).
+    { to: "/jobs", label: t("common.availableJobs"), active: pathname === "/jobs" || pathname.startsWith("/jobs/") },
   ];
 
   // These are navigation disclosures, not application menus: Tab follows normal

@@ -314,7 +314,8 @@ describe("applyToSpes: eligibility and validation", () => {
 
   test("an invalid GWA for its scale is rejected", async () => {
     arrange();
-    const res = await apply({ body: { ...studentBody, gwa: "6", gwaScale: "one_to_five" } });
+    // A college / TVET applicant gives a GWA; 6 is outside the 1 to 5 scale.
+    const res = await apply({ body: { ...studentBody, gradeLevel: "2nd Year", gwa: "6", gwaScale: "one_to_five" } });
     expect(res.body.code).toBe("SPES_GWA_INVALID");
   });
 

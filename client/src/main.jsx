@@ -1,3 +1,5 @@
+// First: switch off the browser's own scroll restoration before anything renders.
+import './utils/scrollRestoration'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 

@@ -74,14 +74,26 @@ const allowVercelPreviews = process.env.ALLOW_VERCEL_PREVIEWS === "true";
 // "strampeso-git-branch-team.vercel.app", "strampeso-abc123.vercel.app") —
 // trusting bare ".vercel.app" would extend credentialed CORS access to any
 // attacker-controlled app on that shared public hosting domain.
-const isVercelPreviewOrigin = (origin) =>
-  /^https:\/\/strampeso(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin);
+// Anyone can name a Vercel project "strampeso-<anything>", so when
+// VERCEL_PREVIEW_SCOPE (your Vercel team/account slug) is set, a preview must
+// also end in "-<scope>.vercel.app" — a suffix only your own team's
+// deployments get. Without it the old, looser pattern still applies.
+const vercelPreviewScope = String(process.env.VERCEL_PREVIEW_SCOPE || "").trim().toLowerCase();
+const isVercelPreviewOrigin = (origin) => {
+  if (!/^https:\/\/strampeso(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return false;
+  return !vercelPreviewScope || origin.toLowerCase().endsWith(`-${vercelPreviewScope}.vercel.app`);
+};
+
+// Localhost origins are for development. They stay allowed unless the host
+// runs with NODE_ENV=production; ALLOW_LOCALHOST_ORIGINS=true re-enables them.
+const allowLocalhostOrigins =
+  process.env.NODE_ENV !== "production" || process.env.ALLOW_LOCALHOST_ORIGINS === "true";
 
 const isOriginAllowed = (origin) => {
   if (!origin) return true;
   if (allowedOrigins.includes(origin)) return true;
-  if (origin.match(/^http:\/\/localhost:\d+$/)) return true;
-  if (origin.match(/^http:\/\/127\.0\.0\.1:\d+$/)) return true;
+  if (allowLocalhostOrigins && origin.match(/^http:\/\/localhost:\d+$/)) return true;
+  if (allowLocalhostOrigins && origin.match(/^http:\/\/127\.0\.0\.1:\d+$/)) return true;
   return allowVercelPreviews && isVercelPreviewOrigin(origin);
 };
 
@@ -193,8 +205,10 @@ app.use(mongoSanitize());
 app.use(hpp());
 app.use(compression());
 
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+// Files go through multer, not these parsers, so JSON/form bodies never need
+// 10 MB; a smaller cap makes oversized-body DoS cheaper to absorb.
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 app.use(sanitizeRequestBody);
 app.use(sanitizeQueryParams);
@@ -377,6 +391,7 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
   const authRoutes = require("./routes/authRoutes");
   const accountRecoveryRoutes = require("./routes/accountRecoveryRoutes");
   const { startRecoveryMaintenanceWorker } = require("./services/recoveryMaintenanceService");
+  const { startPurgeWorker } = require("./services/purgeWorker");
   console.log("✅ Auth routes loaded");
   
   const jobRoutes = require("./routes/jobRoutes");
@@ -671,6 +686,7 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
   });
 
   app.set("io", io);
+  require("./services/socketRevocation").setSocketServer(io);
 
   // Messenger-style active status (activity tracking, sweep, privacy-aware
   // broadcasts). In memory only; see services/activeStatusService.js.
@@ -837,6 +853,7 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
     // Disable with EMAIL_WORKER_ENABLED=false (e.g. in tests).
     startEmailOutboxWorker();
     startRecoveryMaintenanceWorker();
+    startPurgeWorker();
 
     console.log(`\n✅ All systems ready!\n`);
   });

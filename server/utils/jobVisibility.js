@@ -38,7 +38,7 @@ const buildVisibleJobFilter = (employerId, now = new Date()) => ({
 // employer account gate (suspended, banned, deactivated and deleted employers are
 // unlisted). Returns a filter ready for JobVacancy.find; callers that add their own
 // `$or` (a keyword search) must combine it with `$and`, because this one has an `$or`.
-const buildPublicJobFilter = async (now = new Date()) => withListedEmployers(visibleJobClauses(now));
+const buildPublicJobFilter = async (now = new Date()) => withExistingListedEmployers(visibleJobClauses(now));
 
 // ---------------------------------------------------------------------------
 // Employer account gate: postings of a suspended, banned or deactivated employer
@@ -67,6 +67,26 @@ const getUnlistedEmployerIds = async () => {
   return User.find(unlistedEmployerQuery()).distinct("_id");
 };
 
+// Ids of the employers whose postings may be shown: the account EXISTS and is not
+// suspended, banned, deactivated or deleted. Unlike the unlisted set above, an employer
+// whose account document is gone (for example removed straight from the database)
+// is not in this list, so its orphaned postings can never appear in a public list.
+const getListedEmployerIds = async () => {
+  const User = require("../models/User");
+  return User.find({
+    role: "employer",
+    isActive: { $ne: false },
+    accountStatus: { $nin: UNLISTED_ACCOUNT_STATUSES },
+  }).distinct("_id");
+};
+
+// Restricts a JobVacancy filter to postings of an existing, listed employer.
+const withExistingListedEmployers = async (filter = {}) => {
+  const ids = await getListedEmployerIds();
+  if (filter.employer === undefined) return { ...filter, employer: { $in: ids } };
+  return { $and: [filter, { employer: { $in: ids } }] };
+};
+
 // Adds the employer gate to a JobVacancy filter (keeps any existing employer clause).
 const withListedEmployers = async (filter = {}, unlistedIds = null) => {
   const ids = unlistedIds || (await getUnlistedEmployerIds());
@@ -89,6 +109,8 @@ module.exports = {
   buildPublicJobFilter,
   UNLISTED_ACCOUNT_STATUSES,
   getUnlistedEmployerIds,
+  getListedEmployerIds,
+  withExistingListedEmployers,
   withListedEmployers,
   isEmployerUnlisted,
 };

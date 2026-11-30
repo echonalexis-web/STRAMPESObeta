@@ -46,6 +46,7 @@ const buildApp = () => {
     next();
   });
   app.post("/set-password", authController.setPassword);
+  app.post("/set-password/verify", authController.verifyAddPassword);
   return app;
 };
 
@@ -186,5 +187,80 @@ describe("POST /auth/set-password", () => {
       .send({ credential: "valid-fresh-credential", newPassword: "longenough1" });
 
     expect(res.status).toBe(200);
+  });
+});
+
+// The Settings dialog: step 1 trades a fresh Google credential for a
+// 5-minute verificationToken; step 2 must present it.
+describe("add-password dialog: POST /set-password/verify then /set-password with verificationToken", () => {
+  let app;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    app = buildApp();
+  });
+
+  const verifiedToken = async () => {
+    User.findById.mockResolvedValue(buildUserDoc());
+    mockVerifyIdToken.mockResolvedValue({ getPayload: () => ({ sub: GOOGLE_SUB }) });
+    const res = await request(app).post("/set-password/verify").send({ credential: "fresh" });
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  test("verify issues a short-lived, single-purpose token bound to the user", async () => {
+    const body = await verifiedToken();
+    expect(body.expiresIn).toBe(300);
+    const decoded = jwt.verify(body.verificationToken, process.env.JWT_SECRET);
+    expect(decoded.purpose).toBe("add_password");
+    expect(decoded.sub).toBe(USER_ID);
+    expect(decoded.id).toBeUndefined(); // never usable as a session token
+    expect(decoded.exp - decoded.iat).toBe(300);
+  });
+
+  test("verify rejects a Google account that is not the linked one, with a distinct code", async () => {
+    User.findById.mockResolvedValue(buildUserDoc());
+    mockVerifyIdToken.mockResolvedValue({ getPayload: () => ({ sub: "someone-else" }) });
+    const res = await request(app).post("/set-password/verify").send({ credential: "other" });
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe("GOOGLE_ACCOUNT_MISMATCH");
+    expect(res.body.verificationToken).toBeUndefined();
+  });
+
+  test("set-password rejects without any verification proof and changes nothing", async () => {
+    const res = await request(app).post("/set-password").send({ newPassword: "Longenough1!" });
+    expect(res.status).toBe(400);
+    expect(User.findById).not.toHaveBeenCalled();
+  });
+
+  test("set-password rejects an expired, forged, wrong-purpose or other-user token", async () => {
+    const user = buildUserDoc();
+    User.findById.mockResolvedValue(user);
+    const sign = (claims, opts = { expiresIn: 300 }, secret = process.env.JWT_SECRET) => jwt.sign(claims, secret, opts);
+    const bad = [
+      sign({ purpose: "add_password", sub: USER_ID, tv: 0 }, { expiresIn: -10 }),
+      sign({ purpose: "add_password", sub: USER_ID, tv: 0 }, { expiresIn: 300 }, "another-secret"),
+      sign({ purpose: "google_signup", sub: USER_ID, tv: 0 }),
+      sign({ purpose: "add_password", sub: "507f1f77bcf86cd799439099", tv: 0 }),
+      sign({ purpose: "add_password", sub: USER_ID, tv: 7 }),
+    ];
+    for (const verificationToken of bad) {
+      const res = await request(app).post("/set-password").send({ verificationToken, newPassword: "Longenough1!" });
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe("ADD_PASSWORD_VERIFICATION_EXPIRED");
+    }
+    expect(user.save).not.toHaveBeenCalled();
+  });
+
+  test("set-password succeeds with a valid token: hashed, tokenVersion bumped, audited, emailed", async () => {
+    const { verificationToken } = await verifiedToken();
+    const user = buildUserDoc();
+    User.findById.mockResolvedValue(user);
+    const res = await request(app).post("/set-password").send({ verificationToken, newPassword: "Longenough1!" });
+    expect(res.status).toBe(200);
+    expect(res.body.hasPassword).toBe(true);
+    expect(await bcrypt.compare("Longenough1!", user.password)).toBe(true);
+    expect(user.tokenVersion).toBe(1);
+    expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "user.password.added" }));
+    expect(sendPasswordAddedEmail).toHaveBeenCalled();
   });
 });

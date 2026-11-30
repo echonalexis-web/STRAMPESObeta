@@ -34,7 +34,8 @@ export function getAvailableActions(user) {
     deactivate: state === "active",
     // "pending" (an invited staff account) never gets these: it has its own invite actions.
     reactivate: state === "suspended" || state === "banned" || state === "deactivated",
-    delete: state === "suspended" || state === "banned" || state === "deactivated",
+    // Permanent delete is open to every live account, active ones included.
+    delete: state === "active" || state === "suspended" || state === "banned" || state === "deactivated",
     restore: state === "deleted",
   };
 }

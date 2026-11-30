@@ -16,10 +16,12 @@ import ivyPhoto from "../assets/images/Ivy.png";
 //   expertise        ["Skill", ...]
 //   responsibilities ["Main responsibility", ...]
 //   school           { name, program, year, major, standing, gwa, standingNote }
-//   achievements     [{ title, issuer, year, description }]
+//   achievements     [{ title, issuer, year, description, url, urlKind }]
 //   activities       [{ name, role, period, description }]
 //   certifications   [{ name, issuer, year, credential, expires }]
-//   projects         [{ title, description, year }]
+//   projects         [{ title, description, year, url, urlKind }]
+//                    url: optional https:// link; urlKind "site" (Visit site) or
+//                    "post" (View post). Defaults: "site" for projects, "post" for achievements.
 //   links            { linkedin, github, website, email }   (https:// URLs; email is a plain address)
 //   order            number; sorts the Previous/Next cards (default: array position)
 //   quote            "A personal or professional statement"
@@ -36,7 +38,7 @@ export const TEAM_MEMBERS = [
     bio: "Leads the team and shaped the portal's look and feel, from layout to the overall user experience.",
     photo: alkimarPhoto,
     alias: "Alki",
-    specialRole: "Team Leader",
+    specialRole: "Founder & Team Leader",
     intro:
       "A versatile Software Developer, Front-End Developer, and Creative Designer with experience in web development, photography, and project leadership. Skilled in developing responsive applications, designing engaging user experiences, and delivering effective presentations and project pitches. Proven ability to lead teams and manage projects from planning to completion.",
     longBio:
@@ -121,7 +123,7 @@ export const TEAM_MEMBERS = [
     bio: "Built out the core application logic and led the technical implementation of the platform.",
     photo: alexisPhoto,
     alias: "Alekchi",
-    specialRole: "Co-founder and Lead Developer",
+    specialRole: "Co-Founder",
     intro:
       "Alexis M. Echon is a fourth-year Bachelor of Science in Information Technology student majoring in Software Development. He has acquired knowledge and skills in full-stack web development, system architecture, database design, and software engineering through academic projects and hands-on experience. He currently serves as the Lead Developer in their capstone project, where he leads system design and implementation, builds core application features, coordinates technical workflows, and supports the overall delivery of the application. He is passionate about technology, continuous learning, and improving his technical and problem-solving skills to prepare for a professional career in the IT industry.",
     expertise: [
@@ -153,6 +155,7 @@ export const TEAM_MEMBERS = [
         year: "2026",
         description:
           "Won first place under the team JimBilog by developing Kalinga, a progressive web app that urges individuals to get tested for possible STIs.",
+        url: "https://www.facebook.com/share/p/1Hy22ycxng/",
       },
       {
         title: "Civil Service Professional Examination Passer",
@@ -191,12 +194,15 @@ export const TEAM_MEMBERS = [
         year: "2026",
         description:
           "A progressive web app that urges individuals to get tested for possible STIs. Won first place at the Hackathon of Marinduque Innovation Fest 2026 under the team JimBilog.",
+        url: "https://www.facebook.com/share/p/1Hy22ycxng/",
+        urlKind: "post",
       },
       {
         title: "STRAM-PESO",
         year: "2026",
         description:
           "A platform that brings together Marinduque's PESO services and Labor Market Data into a single, easier-to-use portal for the province's jobseekers and employers.",
+        url: "https://strampeso-mdq.vercel.app",
       },
     ],
     links: {
@@ -214,7 +220,7 @@ export const TEAM_MEMBERS = [
     bio: "Reviews the quality and accuracy of project requirements, tests the system for errors, and helps keep the project's documentation complete.",
     photo: jakePhoto,
     alias: "Seijaro",
-    specialRole: "Quality Assurance",
+    specialRole: "Co-Founder & Capstone Proponent",
     intro:
       "Hello! My name is Jake Romar I. Sescar, and I serve as the Quality Assurance member in our capstone project. My responsibilities include assisting with documentation, reviewing the quality and accuracy of project requirements, and giving ideas on building the capstone project. I also contribute to the planning, testing, and overall development of the system to help achieve our project's goals.",
     longBio:

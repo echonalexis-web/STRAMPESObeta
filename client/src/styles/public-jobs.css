@@ -53,3 +53,27 @@
 .pj .pager--card {
   margin-bottom: var(--ds-space-6, 32px);
 }
+
+/* A fixed 1 / 2 / 3 column grid. When the page does not fill its last row, the FIRST
+   (newest) card stretches over the leftover columns, so there is never an empty gap. The
+   spans come from PublicJobs.jsx (--pj-span-2, --pj-span-3). */
+.pj .jb-list:not(.jb-loading) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 640px) {
+  .pj .jb-list:not(.jb-loading) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pj .jb-list:not(.jb-loading) > .jb-cell:first-child { grid-column: span var(--pj-span-2, 1); }
+}
+@media (min-width: 1100px) {
+  .pj .jb-list:not(.jb-loading) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pj .jb-list:not(.jb-loading) > .jb-cell:first-child { grid-column: span var(--pj-span-3, 1); }
+}
+
+/* A visitor card has no match box or skill chips, so the two-column wide-card layout of
+   jobboard.css would only push the heart to the middle. Keep one column: logo and title on
+   the left, heart on the right, then the facts and the actions. */
+.pj .jb-cell > .vac-card:not(.vac-card--compact) {
+  display: flex;
+  grid-template-columns: none;
+}

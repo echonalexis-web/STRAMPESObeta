@@ -2,11 +2,13 @@ import { useRef, useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FaArrowLeft, FaSignOutAlt } from "react-icons/fa";
-import { Check, Circle, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Check, Circle, CircleAlert, KeyRound, LoaderCircle, ShieldCheck } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
 import PublicNavbar from "../components/PublicNavbar";
 import "../styles/change-password.css";
+import { setToken as storeToken } from "../utils/authStorage";
+import PasswordField from "../components/PasswordField";
 
 const MIN_LENGTH = 8;
 
@@ -30,7 +32,6 @@ export default function ChangePassword() {
   const forced = user?.mustChangePassword === true;
 
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [show, setShow] = useState({ currentPassword: false, newPassword: false, confirmPassword: false });
   // `field` is the input the message is about, so it can be marked invalid
   // and focused; `message` is what the banner shows.
   const [error, setError] = useState({ field: "", message: "" });
@@ -67,7 +68,6 @@ export default function ChangePassword() {
     }
   };
 
-  const toggleShow = (name) => setShow((prev) => ({ ...prev, [name]: !prev[name] }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -99,7 +99,7 @@ export default function ChangePassword() {
       // (including this tab's own) and returns a fresh one — store it so
       // this session doesn't immediately get logged out on its next request.
       if (data?.token) {
-        localStorage.setItem("token", data.token);
+        storeToken(data.token);
         setToken(data.token);
       }
       setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
@@ -126,32 +126,23 @@ export default function ChangePassword() {
         <label className="cpw-label" htmlFor={name}>
           {label}
         </label>
-        <div className="cpw-input-wrap">
-          <input
-            ref={fieldRefs[name]}
-            id={name}
-            name={name}
-            className="cpw-input"
-            type={show[name] ? "text" : "password"}
-            value={form[name]}
-            onChange={onChange}
-            onBlur={onBlur}
-            autoComplete={autoComplete}
-            disabled={submitting}
-            aria-invalid={invalid ? "true" : undefined}
-            aria-describedby={invalid ? ERROR_ID : undefined}
-          />
-          <button
-            type="button"
-            className="cpw-toggle"
-            onClick={() => toggleShow(name)}
-            aria-label={show[name] ? t("changePassword.hide") : t("changePassword.show")}
-            aria-pressed={show[name]}
-            disabled={submitting}
-          >
-            {show[name] ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-          </button>
-        </div>
+        <PasswordField
+          wrapperClassName="cpw-input-wrap"
+          toggleClassName="cpw-toggle"
+          showLabel={t("changePassword.show")}
+          hideLabel={t("changePassword.hide")}
+          ref={fieldRefs[name]}
+          id={name}
+          name={name}
+          className="cpw-input"
+          value={form[name]}
+          onChange={onChange}
+          onBlur={onBlur}
+          autoComplete={autoComplete}
+          disabled={submitting}
+          aria-invalid={invalid ? "true" : undefined}
+          aria-describedby={invalid ? ERROR_ID : undefined}
+        />
         {children}
       </div>
     );

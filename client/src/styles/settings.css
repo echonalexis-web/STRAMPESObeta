@@ -263,6 +263,24 @@ a.set__list-item {
   word-break: break-word;
 }
 
+/* Row with a label, a value and one action (email not set yet). */
+.set-subrow__eyebrow {
+  display: block;
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--set-faint);
+}
+
+.set-subrow__value {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--set-heading);
+}
+
 .set-rolebadge {
   display: inline-block;
   padding: 0.15rem 0.6rem;
@@ -289,7 +307,8 @@ a.set__list-item {
 
 .set-field select,
 .set-field input[type="number"],
-.set-field input[type="password"] {
+.set-field input[type="password"],
+.set-field .pwf__input {
   width: 100%;
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--set-border-strong);
@@ -299,6 +318,13 @@ a.set__list-item {
   color: var(--set-heading);
   background: #fff;
 }
+
+/* Room for PasswordField's eye toggle; also keeps the look when it is shown
+   as text (the rule above would otherwise stop at type="password"). */
+.set-field .pwf > .pwf__input {
+  padding-right: 2.75rem;
+}
+
 
 .set-field select:focus,
 .set-field input:focus {
@@ -1055,6 +1081,9 @@ a.set__list-item {
   .st-page .set-field { max-width: 460px; }
   .st-page .set-subrow { flex-direction: row; align-items: center; justify-content: space-between; }
   .st-page .set-subrow--column { flex-direction: column; align-items: stretch; }
+  /* Beside the text, a row's action keeps its label on one line; the
+     description wraps instead. */
+  .st-page .set-subrow > .set-btn { flex-shrink: 0; white-space: nowrap; }
   .st-page .set-card__title { font-size: clamp(1.2rem, 1.6vw, 1.6rem); }
 }
 

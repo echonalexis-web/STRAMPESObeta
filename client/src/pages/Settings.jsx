@@ -24,7 +24,8 @@ import { AuthContext } from "../context/AuthContext";
 import { employerAPI, authAPI, superadminAPI } from "../services/api";
 import { useNavbarStylePreference } from "../hooks/useNavbarStylePreference";
 import { useToast, useConfirm } from "../components/feedback/context";
-import GoogleSignInButton from "../components/GoogleSignInButton";
+import PasswordField from "../components/PasswordField";
+import AccountSecurity from "../components/AccountPasswordCard";
 import IdOcrReview from "../components/IdOcrReview";
 import MatchWeightDefaultsSettings from "../components/MatchWeightDefaultsSettings";
 import PesoHelpFloatingToggle from "../chatbot/ui/PesoHelpFloatingToggle";
@@ -636,105 +637,6 @@ function AccountUsername({ user, toast, onUsernameChanged }) {
   );
 }
 
-// Google-only accounts (no local password yet) have exactly one way in —
-// "Continue with Google". If the owner ever loses access to that Google
-// account itself (its own 2FA challenge, no phone on hand, etc.), there is
-// no recovery path. This card lets them add a password proactively, before
-// that happens. Re-auth is a FRESH Google credential (not the long-lived
-// session JWT) — see authController.setPassword for why.
-function AccountSecurity({ user, toast, onPasswordAdded }) {
-  const { t } = useTranslation();
-  const isGoogleLinked = Boolean(user?.googleId);
-  // `hasPassword` only exists once /auth/profile has hydrated the user
-  // object (see AuthContext). Default to "has one" so an ordinary,
-  // non-Google account never flashes this card while that's still loading.
-  const hasPassword = user?.hasPassword !== false;
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  if (hasPassword) {
-    return (
-      <div className="set-subrow">
-        <div>
-          <span className="set-subrow__title">{t("settings.account.security.passwordTitle")}</span>
-          <span className="set-subrow__hint">{t("settings.account.security.passwordHint")}</span>
-        </div>
-        <Link to="/change-password" className="set-btn set-btn--ghost">
-          {t("settings.account.security.changePassword")}
-        </Link>
-      </div>
-    );
-  }
-
-  // Schema-wise this shouldn't happen (User.password is required unless
-  // googleId is set) — but if it ever did, there's nothing useful to offer
-  // here, so render nothing rather than a dead-end card.
-  if (!isGoogleLinked) return null;
-
-  const handleGoogleCredential = async (credential) => {
-    if (newPassword.length < 8) {
-      toast.error(t("settings.account.security.tooShort"));
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error(t("settings.account.security.mismatch"));
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const { data } = await authAPI.setPassword(credential, newPassword);
-      if (data?.token) localStorage.setItem("token", data.token);
-      toast.success(data?.message || t("settings.account.security.addSuccess"));
-      setNewPassword("");
-      setConfirmPassword("");
-      onPasswordAdded?.();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || t("settings.account.security.addError"));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="set-subrow set-subrow--column">
-      <div>
-        <span className="set-subrow__title">{t("settings.account.security.addPasswordTitle")}</span>
-        <span className="set-subrow__hint">{t("settings.account.security.addPasswordHint")}</span>
-      </div>
-      <label className="set-field">
-        <span className="set-field__label">{t("settings.account.security.newPassword")}</span>
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={newPassword}
-          disabled={submitting}
-          placeholder={t("settings.account.security.newPasswordPlaceholder")}
-          onChange={(e) => setNewPassword(e.target.value)}
-        />
-      </label>
-      <label className="set-field">
-        <span className="set-field__label">{t("settings.account.security.confirmPassword")}</span>
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          disabled={submitting}
-          placeholder={t("settings.account.security.confirmPasswordPlaceholder")}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-        />
-      </label>
-      <GoogleSignInButton
-        showDivider={false}
-        fullWidth
-        text="continue_with"
-        onCredential={handleGoogleCredential}
-        onError={() => toast.error(t("settings.account.security.googleLoadError"))}
-      />
-    </div>
-  );
-}
-
 // Safe to show once the viewer already IS the account owner (this only
 // ever renders inside Settings, behind a normal session) — masks enough
 // that a glance at a shared screen doesn't hand the address to someone
@@ -850,8 +752,8 @@ function AccountRecoveryEmail({ user, toast }) {
       </label>
       <label className="set-field">
         <span className="set-field__label">{t("settings.account.recoveryEmail.currentPasswordLabel")}</span>
-        <input
-          type="password"
+        <PasswordField
+          id="recovery-email-current-password"
           value={currentPassword}
           disabled={submitting}
           placeholder={t("settings.account.recoveryEmail.currentPasswordPlaceholder")}
@@ -984,7 +886,10 @@ function AccountBackupCodes({ user, toast, confirm }) {
 }
 
 function AccountIdOcr({ user }) {
-  return <div className="set-subrow set-subrow--column"><IdOcrReview initialOcr={user?.governmentIdOcr} /></div>;
+  // No wrapper box: IdOcrReview draws its own section when there is an ID scan
+  // to show and renders nothing otherwise (a wrapper here left an empty
+  // dashed box under Backup codes).
+  return <IdOcrReview initialOcr={user?.governmentIdOcr} />;
 }
 
 function AccountSection({ role, user, displayName, toast, confirm, onPasswordAdded, onUsernameChanged }) {
@@ -1001,20 +906,13 @@ function AccountSection({ role, user, displayName, toast, confirm, onPasswordAdd
           <dt>{t("settings.account.name")}</dt>
           <dd>{displayName}</dd>
         </div>
-        <div>
-          <dt>{t("settings.account.email")}</dt>
-          {needsEmail(user) ? (
-            <dd>
-              {t("settings.account.emailNotSet")}{" "}
-              <button type="button" className="set-btn set-btn--ghost" onClick={() => openEmailPrompt()}>
-                {t("settings.account.addEmail")}
-              </button>
-              <span className="set-subrow__hint">{t("settings.account.emailUnverifiedHint")}</span>
-            </dd>
-          ) : (
+        {/* No email yet: shown as its own action row below, not as a cell. */}
+        {!needsEmail(user) && (
+          <div>
+            <dt>{t("settings.account.email")}</dt>
             <dd>{user?.email || "—"}</dd>
-          )}
-        </div>
+          </div>
+        )}
         <div>
           <dt>{t("settings.account.phone")}</dt>
           <dd>{user?.phone ? formatPhoneDisplay(user.phone) : "—"}</dd>
@@ -1032,6 +930,19 @@ function AccountSection({ role, user, displayName, toast, confirm, onPasswordAdd
           </dd>
         </div>
       </dl>
+
+      {needsEmail(user) && (
+        <div className="set-subrow">
+          <div>
+            <span className="set-subrow__eyebrow">{t("settings.account.email")}</span>
+            <span className="set-subrow__value">{t("settings.account.emailNotSet")}</span>
+            <span className="set-subrow__hint">{t("settings.account.emailUnverifiedHint")}</span>
+          </div>
+          <button type="button" className="set-btn set-btn--primary" onClick={() => openEmailPrompt()}>
+            {t("settings.account.addEmail")}
+          </button>
+        </div>
+      )}
 
       <AccountUsername user={user} toast={toast} onUsernameChanged={onUsernameChanged} />
 
@@ -1715,8 +1626,8 @@ function DangerSection({ confirm, toast, logout, navigate }) {
 
       <label className="set-field">
         <span className="set-field__label">{t("settings.danger.passwordLabel")}</span>
-        <input
-          type="password"
+        <PasswordField
+          id="deactivate-current-password"
           value={password}
           autoComplete="current-password"
           placeholder={t("settings.danger.passwordPlaceholder")}

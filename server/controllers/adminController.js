@@ -35,11 +35,13 @@ const {
   statusGroupExpression,
 } = require("../services/analytics/jobStatus");
 const {
-  softDeleteUser,
+  hardDeleteUser,
+  previewHardDelete,
   restoreUser: restoreDeletedUser,
-  getGraceDays,
   DeletionError,
 } = require("../services/userDeletionService");
+const deletionStorage = require("../services/storageService");
+const logger = require("../utils/logger");
 
 if (typeof module !== "undefined") {
   module.exports = module.exports || {};
@@ -71,7 +73,8 @@ exports.getProvincialAnalytics = async (req, res) => {
 exports.getAllUsers = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.max(parseInt(req.query.limit, 10) || 20, 1);
+    // Capped: an unbounded limit let one request pull the whole table.
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
 
     // Filters (status, verification, no email, idle 90+, locked now, search) and
     // sort (joined, last active, name) come from one shared builder, so the CSV
@@ -860,21 +863,25 @@ exports.reactivateUser = async (req, res) => {
   }
 };
 
-// Soft delete (replaces the old hard delete, whose logic now lives only in the
-// purge job: services/userDeletionService.purgeUser). The "what will happen"
-// summary comes from GET /users/:id/delete-preview (previewDeleteUser); this
-// real call needs the typed confirmation and a reason, and is budgeted.
+// Permanent delete. The "what will be erased" summary comes from
+// GET /users/:id/delete-preview; this real call needs a reason, the typed
+// confirmation and acknowledge:true, and is budgeted. Everything the account
+// owns is erased (an employer's postings and their applications too). If a step
+// fails the account stays deleted and hidden and the scheduled purge finishes it.
 exports.deleteUser = async (req, res) => {
   try {
     const { id } = req.params;
     const body = req.body || {};
 
-    const result = await softDeleteUser({
+    const result = await hardDeleteUser({
       actorId: req.user.id,
       targetId: id,
       reason: String(body.reason || ""),
       note: body.note,
       confirm: body.confirm,
+      acknowledge: body.acknowledge,
+      storage: deletionStorage,
+      log: (message) => logger.warn(`user hard delete: ${message}`),
     });
 
     forceLogout(req.app.get("io"), id, {
@@ -886,7 +893,7 @@ exports.deleteUser = async (req, res) => {
       req,
       actorId: req.user.id,
       actorRole: "superadmin",
-      action: "admin.user.soft_deleted",
+      action: "admin.user.hard_deleted",
       targetUserId: id,
       targetType: "user",
       targetId: String(id),
@@ -895,19 +902,20 @@ exports.deleteUser = async (req, res) => {
         role: result.user.role,
         reason: result.reason,
         note: result.note || undefined,
-        purgeAfter: result.purgeAfter,
-        graceDays: result.graceDays,
+        completed: result.completed,
         affected: result.summary,
+        counts: result.counts,
       },
     }));
 
-    return res.json({
-      message: "User deleted. It can be restored until the grace period ends.",
-      deletedAt: result.deletedAt,
-      purgeAfter: result.purgeAfter,
-      graceDays: result.graceDays,
-      summary: result.summary,
-    });
+    if (!result.completed) {
+      return res.status(202).json({
+        message: "The account is deleted and hidden. Some data could not be removed yet; it will be finished automatically.",
+        completed: false,
+        summary: result.summary,
+      });
+    }
+    return res.json({ message: "User deleted permanently.", completed: true, summary: result.summary });
   } catch (error) {
     if (error instanceof DeletionError) {
       return res.status(error.status).json({ message: error.message, code: error.code });
@@ -916,14 +924,13 @@ exports.deleteUser = async (req, res) => {
   }
 };
 
-// Read-only "what will happen" summary for the confirmation step (same guards
-// as the real delete, nothing is written, not counted against the delete budget).
+// Read-only "what will be erased" summary for the confirmation step (same
+// guards as the real delete, nothing is written, not counted against the budget).
 exports.previewDeleteUser = async (req, res) => {
   try {
-    const result = await softDeleteUser({ actorId: req.user.id, targetId: req.params.id, dryRun: true });
-    const graceDays = await getGraceDays();
+    const result = await previewHardDelete({ actorId: req.user.id, targetId: req.params.id });
     return res.json({
-      graceDays,
+      permanent: true,
       summary: result.summary,
       account: { role: result.user.role, name: result.user.name, username: result.user.username || null, email: result.user.email || null },
     });

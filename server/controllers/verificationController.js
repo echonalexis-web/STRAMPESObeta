@@ -337,7 +337,8 @@ const QUEUE_STATUSES = ["pending", "under_review", "verified", "resubmission_req
 exports.getVerificationQueue = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.max(parseInt(req.query.limit, 10) || 20, 1);
+    // Capped: an unbounded limit let one request pull the whole table.
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
     const search = String(req.query.search || "").trim();
     const status =
       req.query.status === "all"

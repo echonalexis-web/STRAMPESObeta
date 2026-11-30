@@ -322,6 +322,205 @@ const purgeUser = async (userId, { storage, dryRun = false, log = () => {} } = {
   return { status: "purged", counts };
 };
 
+// ----- hard delete ----------------------------------------------------------
+//
+// Permanent delete: the account is marked deleted at once (login and every
+// listing already treat it as gone), everything it owns is erased, and the User
+// document is removed last. A failed step returns "partial" and leaves the
+// account in the deleted state with purgeAfter = now, so the scheduled purge
+// (services/purgeWorker.js) finishes it. Every step is safe to repeat.
+
+const lazyModel = (name) => require(`../models/${name}`);
+
+// Files copied from a JobseekerDocument are owned by that document, not by the
+// application that points at it, so only per-application uploads are removed.
+const applicationFileValues = (app) => {
+  const values = [];
+  if (app.resume && !app.resumeDocumentId) values.push(app.resume);
+  if (app.coverLetterFile && !app.coverLetterDocumentId) values.push(app.coverLetterFile);
+  return values;
+};
+
+const APPLICATION_FILE_SELECT = "resume resumeDocumentId coverLetterFile coverLetterDocumentId";
+
+const eraseUser = async (userId, { storage, log = () => {} } = {}) => {
+  if (!storage || typeof storage.remove !== "function") throw new Error("eraseUser needs a storage service to remove files.");
+  const user = await User.findById(userId).select(`role deletedAt cover ${PURGE_FILE_FIELDS.join(" ")}`).lean();
+  if (!user) return { status: "missing" };
+  if (!user.deletedAt) return { status: "not_deleted" };
+  if (!DELETABLE_ROLES.includes(user.role)) return { status: "skipped_role" };
+
+  const counts = { files: 0, conversations: 0, messages: 0 };
+  let failures = 0;
+  const fail = (message) => {
+    failures += 1;
+    log(message);
+  };
+  const removeFile = async (value) => {
+    try {
+      await storage.remove(value, { strict: true });
+      counts.files += 1;
+      return true;
+    } catch (error) {
+      fail(`file removal failed for ${userId}: ${error.message}`);
+      return false;
+    }
+  };
+  // Removes the files first, then the rows whose files are all gone.
+  // Returns true when every matching row was removed.
+  const eraseRows = async (label, Model, filter, select, filesOf) => {
+    try {
+      const rows = await Model.find(filter).select(select).lean();
+      const removable = [];
+      for (const row of rows) {
+        let ok = true;
+        for (const value of filesOf(row).filter(Boolean)) {
+          if (!(await removeFile(value))) ok = false;
+        }
+        if (ok) removable.push(row._id);
+      }
+      if (removable.length) await Model.deleteMany({ _id: { $in: removable } });
+      counts[label] = (counts[label] || 0) + removable.length;
+      return rows.length === removable.length;
+    } catch (error) {
+      fail(`${label} for ${userId}: ${error.message}`);
+      return false;
+    }
+  };
+
+  await eraseRows("JobseekerDocument", JobseekerDocument, { owner: userId }, "storedValue", (d) => [d.storedValue]);
+
+  if (user.role === "employer") {
+    try {
+      const vacancies = await JobVacancy.find({ employer: userId }).select("_id").lean();
+      const ids = vacancies.map((v) => v._id);
+      let applicationsGone = true;
+      if (ids.length) {
+        applicationsGone = await eraseRows("JobApplication", JobApplication, { vacancy: { $in: ids } }, APPLICATION_FILE_SELECT, applicationFileValues);
+        const likes = await PERSONAL_MODELS.JobLike.deleteMany({ jobId: { $in: ids } });
+        counts.JobLike = (counts.JobLike || 0) + (likes.deletedCount || 0);
+        const weights = await PERSONAL_MODELS.MatchWeightProfile.deleteMany({ vacancy: { $in: ids } });
+        counts.MatchWeightProfile = (counts.MatchWeightProfile || 0) + (weights.deletedCount || 0);
+      }
+      // Postings go only once their applications are gone, so a retry still finds them.
+      if (applicationsGone) {
+        const gone = await JobVacancy.deleteMany({ employer: userId });
+        counts.JobVacancy = gone.deletedCount || 0;
+      }
+    } catch (error) {
+      fail(`postings for ${userId}: ${error.message}`);
+    }
+  } else {
+    await eraseRows("JobApplication", JobApplication, { applicant: userId }, APPLICATION_FILE_SELECT, applicationFileValues);
+    await eraseRows("SpesApplication", lazyModel("SpesApplication"), { applicant: userId }, "documents.fileUrl", (a) => (a.documents || []).map((d) => d.fileUrl));
+    try {
+      const appeals = await lazyModel("Appeal").deleteMany({ user: userId });
+      counts.Appeal = appeals.deletedCount || 0;
+    } catch (error) {
+      fail(`appeals for ${userId}: ${error.message}`);
+    }
+  }
+  await eraseRows("AccountRecoveryRequest", AccountRecoveryRequest, { resolvedUser: userId }, "governmentIdFile selfieFile", (r) => [r.governmentIdFile, r.selfieFile]);
+
+  const storedValues = PURGE_FILE_FIELDS.map((f) => user[f]).filter(Boolean);
+  if (user.cover && user.cover.image) storedValues.push(user.cover.image.storedValue, user.cover.image.thumbStoredValue);
+  for (const value of storedValues.filter(Boolean)) await removeFile(value);
+
+  try {
+    const conversations = await Conversation.find({ participants: userId }).select("_id").lean();
+    const conversationIds = conversations.map((c) => c._id);
+    const messageResult = await Message.deleteMany(
+      conversationIds.length ? { $or: [{ conversationId: { $in: conversationIds } }, { sender: userId }] } : { sender: userId }
+    );
+    counts.messages = messageResult.deletedCount || 0;
+    const conversationResult = await Conversation.deleteMany({ participants: userId });
+    counts.conversations = conversationResult.deletedCount || 0;
+  } catch (error) {
+    fail(`conversations for ${userId}: ${error.message}`);
+  }
+
+  for (const [name, field] of personalCollections()) {
+    try {
+      const result = await PERSONAL_MODELS[name].deleteMany({ [field]: userId });
+      counts[name] = (counts[name] || 0) + (result.deletedCount || 0);
+    } catch (error) {
+      fail(`${name}.${field} for ${userId}: ${error.message}`);
+    }
+  }
+  try {
+    // Other people's notifications about this user stay, without the link to them.
+    await PERSONAL_MODELS.Notification.updateMany({ actor: userId }, { $set: { actor: null } });
+  } catch (error) {
+    fail(`notification actor for ${userId}: ${error.message}`);
+  }
+
+  if (failures > 0) return { status: "partial", counts, failures };
+  await User.deleteOne({ _id: userId, deletedAt: { $ne: null } });
+  return { status: "erased", counts };
+};
+
+// What a hard delete will erase, for the confirmation step. Counts only.
+const describeErasure = async (user) => {
+  const summary = await summarizeAccount(user);
+  const extra = {};
+  if (user.role === "jobseeker") {
+    extra.documents = await JobseekerDocument.countDocuments({ owner: user._id });
+    extra.spesApplications = await lazyModel("SpesApplication").countDocuments({ applicant: user._id });
+  }
+  return { ...summary, ...extra };
+};
+
+// Validation shared by preview and delete. Unlike the soft delete, an active
+// account may be deleted directly: the typed confirmation and the
+// acknowledgement are the guard.
+const loadHardDeletableTarget = async ({ actorId, targetId }) => {
+  if (String(actorId) === String(targetId)) throw new DeletionError(400, "You cannot delete your own account.", "DELETE_SELF");
+  const user = await User.findById(targetId).select("role isActive accountStatus deletedAt purgedAt username email name");
+  if (!user) throw new DeletionError(404, "User not found", "NOT_FOUND");
+  if (!DELETABLE_ROLES.includes(user.role)) throw new DeletionError(403, "Staff accounts cannot be deleted from this screen.", "DELETE_STAFF");
+  if (user.deletedAt) throw new DeletionError(409, "This account is already deleted.", "ALREADY_DELETED");
+  return user;
+};
+
+const previewHardDelete = async ({ actorId, targetId }) => {
+  const user = await loadHardDeletableTarget({ actorId, targetId });
+  return { user, summary: await describeErasure(user) };
+};
+
+const hardDeleteUser = async ({ actorId, targetId, reason, note, confirm, acknowledge, storage, log }) => {
+  const user = await loadHardDeletableTarget({ actorId, targetId });
+  if (!DELETE_REASONS.includes(reason)) throw new DeletionError(400, "Choose a reason for deleting this account.", "REASON_REQUIRED");
+  if (!confirmationMatches(user, confirm)) {
+    throw new DeletionError(400, "The confirmation does not match this account's username or email.", "CONFIRMATION_MISMATCH");
+  }
+  if (acknowledge !== true) throw new DeletionError(400, "Confirm that you understand this cannot be undone.", "ACKNOWLEDGE_REQUIRED");
+  const cleanNote = String(note || "").trim().slice(0, NOTE_MAX) || null;
+  const summary = await describeErasure(user);
+
+  const now = new Date();
+  // Atomic guard: only a not-yet-deleted employer/jobseeker matches. isActive:false
+  // keeps every existing gate closed while the erase runs; purgeAfter = now makes
+  // the scheduled purge pick it up if this run stops half way.
+  const marked = await User.findOneAndUpdate(
+    { _id: user._id, role: { $in: DELETABLE_ROLES }, deletedAt: null },
+    {
+      $set: { deletedAt: now, deletedBy: actorId, deleteReason: reason, deleteNote: cleanNote, purgeAfter: now, isActive: false },
+      $inc: { tokenVersion: 1 },
+    },
+    { new: true, projection: "_id role" }
+  );
+  if (!marked) throw new DeletionError(409, "This account changed while you were deleting it. Reload and try again.", "CONFLICT");
+
+  let result;
+  try {
+    result = await eraseUser(user._id, { storage, log });
+  } catch (error) {
+    if (log) log(`hard delete of ${user._id} stopped: ${error.message}`);
+    result = { status: "partial", counts: {}, failures: 1 };
+  }
+  return { user, summary, reason, note: cleanNote, completed: result.status === "erased", counts: result.counts || {}, status: result.status };
+};
+
 module.exports = {
   DELETABLE_ROLES,
   DELETE_REASONS,
@@ -335,4 +534,8 @@ module.exports = {
   softDeleteUser,
   restoreUser,
   purgeUser,
+  eraseUser,
+  describeErasure,
+  previewHardDelete,
+  hardDeleteUser,
 };

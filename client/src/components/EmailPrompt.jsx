@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaEye, FaEyeSlash, FaTimes } from "react-icons/fa";
+import { FaTimes } from "react-icons/fa";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
 import CodeInput from "./CodeInput";
@@ -11,6 +11,7 @@ import { translateErrorCode } from "../utils/apiErrors";
 import { EMAIL_PROMPT_OPEN_EVENT } from "../utils/emailNudge";
 import { formatCountdown, isCompleteCode, secondsLeft, shouldShowEmailPrompt } from "../utils/usernameSignup";
 import "../styles/username-signup.css";
+import PasswordField from "./PasswordField";
 
 const EMAIL_SHAPE = /^\S+@\S+\.\S+$/;
 
@@ -34,7 +35,6 @@ export default function EmailPrompt() {
   const [step, setStep] = useState("intro"); // "intro" | "email" | "code"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -79,7 +79,6 @@ export default function EmailPrompt() {
     setStep("intro");
     setEmail("");
     setPassword("");
-    setShowPassword(false);
     setCode("");
     setError("");
     setCooldownUntil(0);
@@ -207,32 +206,22 @@ export default function EmailPrompt() {
 
           <div className="egate__field">
             <label className="egate__label" htmlFor="eprompt-password">{t("emailStep.passwordLabel")}</label>
-            <div className="egate__pw">
-              <input
-                id="eprompt-password"
-                className="egate__input"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (error) setError("");
-                }}
-                disabled={busy}
-                aria-describedby="eprompt-password-hint"
-              />
-              <button
-                type="button"
-                className="egate__pw-toggle"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? t("emailStep.hidePassword") : t("emailStep.showPassword")}
-                aria-pressed={showPassword}
-                disabled={busy}
-              >
-                {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
-              </button>
-            </div>
+            <PasswordField
+              wrapperClassName="egate__pw"
+              toggleClassName="egate__pw-toggle"
+              showLabel={t("emailStep.showPassword")}
+              hideLabel={t("emailStep.hidePassword")}
+              id="eprompt-password"
+              className="egate__input"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError("");
+              }}
+              disabled={busy}
+              aria-describedby="eprompt-password-hint"
+            />
             <span id="eprompt-password-hint" className="su-hint">{t("emailStep.passwordHint")}</span>
           </div>
 

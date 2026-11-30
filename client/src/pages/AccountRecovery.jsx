@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
 import "../styles/auth.css";
-import { FaEye, FaEyeSlash } from "react-icons/fa";
 import pesoLogo from "../assets/images/peso-logo.png";
 import provincialSeal from "../assets/images/provincial-seal.png";
+import PasswordField from "../components/PasswordField";
 
 const normalizeRole = (role) => (role === "employee" || role === "resident" ? "jobseeker" : role);
 
@@ -44,7 +44,6 @@ export default function AccountRecovery() {
   const [recoveryToken, setRecoveryToken] = useState(storedToken);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -178,33 +177,24 @@ export default function AccountRecovery() {
               <form className="auth-form" onSubmit={handleSetPassword} noValidate>
                 <div className="form-group">
                   <label htmlFor="password">New password</label>
-                  <div className="password-container">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      placeholder="At least 8 characters"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="new-password"
-                      required
-                      disabled={loading}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      disabled={loading}
-                    >
-                      {showPassword ? <FaEyeSlash /> : <FaEye />}
-                    </button>
-                  </div>
+                  <PasswordField
+                    wrapperClassName="password-container"
+                    toggleClassName="password-toggle"
+                    id="password"
+                    placeholder="At least 8 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                    disabled={loading}
+                  />
                 </div>
                 <div className="form-group">
                   <label htmlFor="confirm">Confirm new password</label>
-                  <input
+                  <PasswordField
+                    wrapperClassName="password-container"
+                    toggleClassName="password-toggle"
                     id="confirm"
-                    type={showPassword ? "text" : "password"}
                     placeholder="Re-enter your new password"
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearSession, getToken } from "../utils/authStorage";
 
 const DEFAULT_API_URL = import.meta.env.DEV
   ? "http://localhost:3000/api/v1"
@@ -55,7 +56,7 @@ const api = axios.create({
 // Request interceptor - Add token to every request
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("token");
+    const token = getToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -111,6 +112,29 @@ api.interceptors.response.use(
       }
     }
     
+    // The token was replaced while this request was in flight (a password
+    // change, added password or email change bumps tokenVersion and hands
+    // this tab a fresh token). The server rightly refused the OLD token, but
+    // the session itself is fine: retry once with the current token instead
+    // of signing the user out of the session they just secured.
+    const status = error.response?.status;
+    if (originalRequest && (status === 401 || status === 403) && !originalRequest._retriedWithCurrentToken) {
+      const sentAuth = originalRequest.headers?.Authorization || originalRequest.headers?.authorization || "";
+      const current = getToken();
+      if (current && sentAuth && sentAuth !== `Bearer ${current}`) {
+        originalRequest._retriedWithCurrentToken = true;
+        originalRequest.headers.Authorization = `Bearer ${current}`;
+        return api(originalRequest);
+      }
+    }
+
+    // A request that re-checks a SECOND credential (add-password's Google
+    // verification) answers a failed check with 401. That is about the
+    // Google sign-in, not this session: leave the error to the caller.
+    if (originalRequest?.skipSessionEnd && status === 401) {
+      return Promise.reject(error);
+    }
+
     // Account suspended mid-session — the API now returns a structured 403.
     // Move the user to the suspension wall instead of a generic error.
     if (
@@ -130,8 +154,7 @@ api.interceptors.response.use(
             suspendedAt: data.suspendedAt || null,
           })
         );
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         window.location.href = "/account-suspended";
       }
       return Promise.reject(error);
@@ -156,18 +179,16 @@ api.interceptors.response.use(
         // Lets the login screen word the notice accurately (an expired session
         // is not a suspension or deactivation).
         localStorage.setItem("authNoticeCode", code);
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         window.location.href = "/login";
       }
       return Promise.reject(error);
     }
 
     if (error.response?.status === 401) {
-      const token = localStorage.getItem("token");
+      const token = getToken();
       if (token) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         // The server now answers an expired or invalid token with 401 (it used
         // to be a 403 that nothing here acted on). Clearing storage alone
         // leaves AuthContext's in-memory user/token pointing at the dead
@@ -205,7 +226,7 @@ api.interceptors.response.use(
 
 // Helper functions for headers
 const getAuthHeader = () => {
-  const token = localStorage.getItem("token");
+  const token = getToken();
   return {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -215,7 +236,7 @@ const getAuthHeader = () => {
 };
 
 const getAuthFormHeader = () => {
-  const token = localStorage.getItem("token");
+  const token = getToken();
   return {
     headers: {
       Authorization: `Bearer ${token}`
@@ -275,8 +296,15 @@ export const authAPI = {
   // `intent` ("employer" | "jobseeker") is only honoured when the Google account
   // is brand new — it decides which role/profile the account is created with.
   // `confirmAdult` is the employer 18+ attestation (ignored for jobseekers).
-  google: (credential, intent, confirmAdult) =>
-    api.post('/auth/google', { credential, intent, ...(confirmAdult ? { confirmAdult: true } : {}) }),
+  // options.acceptTerms: the user agreed in TermsConsentModal before the
+  // Google popup opened; the server records it on a new account.
+  google: (credential, intent, confirmAdult, options = {}) =>
+    api.post('/auth/google', {
+      credential,
+      intent,
+      ...(confirmAdult ? { confirmAdult: true } : {}),
+      ...(options.acceptTerms ? { acceptTerms: true } : {}),
+    }),
   // Step 2 for a first-time jobseeker: the pendingToken from google() plus a date of birth.
   googleComplete: (pendingToken, dateOfBirth) => api.post('/auth/google/complete', { pendingToken, dateOfBirth }),
   // Legacy accounts with no date of birth: set once, then locked.
@@ -307,7 +335,14 @@ export const authAPI = {
   // ID token (not the session JWT) — the server checks it matches this
   // account's linked googleId before accepting the new password.
   setPassword: (credential, newPassword) =>
-    api.post('/auth/set-password', { credential, newPassword }, getAuthHeader()),
+    api.post('/auth/set-password', { credential, newPassword }, { ...getAuthHeader(), skipSessionEnd: true }),
+  // Add-password dialog, step 1: trade a fresh Google ID token for a
+  // 5-minute single-purpose verificationToken (see authController.verifyAddPassword).
+  verifyAddPassword: (credential) =>
+    api.post('/auth/set-password/verify', { credential }, { ...getAuthHeader(), skipSessionEnd: true }),
+  // Step 2: the verificationToken from step 1 plus the new password.
+  addPassword: (verificationToken, newPassword) =>
+    api.post('/auth/set-password', { verificationToken, newPassword }, { ...getAuthHeader(), skipSessionEnd: true }),
   // Live availability check — public, rate-limited server-side (10/min/IP).
   checkUsernameAvailable: (u) => api.get('/auth/username-available', { params: { u } }),
   setUsername: (username) => api.post('/auth/username', { username }, getAuthHeader()),

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaEye, FaEyeSlash } from "react-icons/fa";
 import { authAPI } from "../services/api";
 import FormField from "../components/FormField";
 import { useFieldErrors } from "../hooks/useFieldErrors";
@@ -12,6 +11,7 @@ import "../styles/auth.css";
 import "../styles/activate-account.css";
 import pesoLogo from "../assets/images/peso-logo.png";
 import provincialSeal from "../assets/images/provincial-seal.png";
+import PasswordField from "../components/PasswordField";
 
 const FIELD_ORDER = ["password", "confirmPassword"];
 
@@ -32,7 +32,6 @@ export default function ActivateAccount() {
   const [status, setStatus] = useState(token ? "checking" : "invalid");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   // Focus can only move to a field once it is enabled again, after the request ends.
@@ -75,7 +74,7 @@ export default function ActivateAccount() {
   }, [token]);
 
   useEffect(() => {
-    if (status === "invalid" && headingRef.current) headingRef.current.focus();
+    if (status === "invalid" && headingRef.current) headingRef.current.focus({ preventScroll: true });
   }, [status]);
 
   // Something on the first render can write the router's copy of the URL back, so
@@ -144,8 +143,6 @@ export default function ActivateAccount() {
     }
   };
 
-  const toggleLabel = showPassword ? t("activation.hide") : t("activation.show");
-  const inputType = showPassword ? "text" : "password";
 
   return (
     <div className="auth-container">
@@ -193,32 +190,22 @@ export default function ActivateAccount() {
                   required
                   error={errors.password}
                   renderControl={(aria) => (
-                    <div className="password-container aa-password">
-                      <input
-                        name="password"
-                        type={inputType}
-                        value={password}
-                        onChange={(e) => {
-                          setPassword(e.target.value);
-                          clearFieldError("password");
-                        }}
-                        autoComplete="new-password"
-                        disabled={submitting}
-                        {...aria}
-                        aria-describedby={[aria["aria-describedby"], "activate-requirements"].filter(Boolean).join(" ")}
-                      />
-                      <button
-                        type="button"
-                        className="password-toggle aa-toggle"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setShowPassword((v) => !v)}
-                        aria-label={toggleLabel}
-                        aria-pressed={showPassword}
-                        disabled={submitting}
-                      >
-                        {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
-                      </button>
-                    </div>
+                    <PasswordField
+                      wrapperClassName="password-container aa-password"
+                      toggleClassName="password-toggle aa-toggle"
+                      showLabel={t("activation.show")}
+                      hideLabel={t("activation.hide")}
+                      name="password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError("password");
+                      }}
+                      autoComplete="new-password"
+                      disabled={submitting}
+                      {...aria}
+                      aria-describedby={[aria["aria-describedby"], "activate-requirements"].filter(Boolean).join(" ")}
+                    />
                   )}
                 />
 
@@ -256,9 +243,12 @@ export default function ActivateAccount() {
                   required
                   error={errors.confirmPassword}
                 >
-                  <input
+                  <PasswordField
+                    wrapperClassName="password-container aa-password"
+                    toggleClassName="password-toggle aa-toggle"
+                    showLabel={t("activation.show")}
+                    hideLabel={t("activation.hide")}
                     name="confirmPassword"
-                    type={inputType}
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value);

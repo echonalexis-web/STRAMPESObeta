@@ -8,6 +8,7 @@ import { useChatContext } from './useChatContext.js';
 import { useChatSession } from './useChatSession.js';
 import { isHiddenPath } from './hiddenPaths.js';
 import { useFloatingHelpPref } from '../../hooks/useFloatingHelpPref.js';
+import FloatingLanguageSwitch from '../../components/FloatingLanguageSwitch.jsx';
 
 const MESSENGER_OPEN_EVENT = 'floating-messenger:open';
 const MOBILE_QUERY = '(max-width: 767.98px)';
@@ -78,6 +79,11 @@ function Widget() {
           onNavigate={isMobile ? () => setOpen(false) : undefined}
         />
       ) : null}
+      {/* Sits above the launcher. Hidden while the help panel is open: the
+          desktop panel occupies that space and the phone panel is full screen,
+          so only one of the two popups can ever be open. Opening the panel
+          unmounts the switch, which closes its menu. */}
+      {open ? null : <FloatingLanguageSwitch />}
       <ChatLauncher ref={launcherRef} open={open} panelId={panelId} onToggle={toggle} />
     </div>
   );

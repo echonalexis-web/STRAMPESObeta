@@ -19,15 +19,15 @@ import {
   writeRememberedUsername,
   clearRememberedUsername,
 } from "../utils/usernameSignup";
+import PasswordField from "../components/PasswordField";
 import {
-  FaEye,
-  FaEyeSlash,
   FaEnvelope,
   FaLock,
   FaUserGraduate,
   FaBuilding,
   FaSignInAlt,
 } from "react-icons/fa";
+import { clearSession } from "../utils/authStorage";
 
 const normalizeRole = (role) => (role === "employee" || role === "resident" ? "jobseeker" : role);
 
@@ -70,7 +70,6 @@ export default function Login() {
     email: usernameFeature ? readRememberedUsername(localStorage) : "",
     password: "",
   }));
-  const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -158,8 +157,6 @@ export default function Login() {
     }
   };
 
-  const togglePasswordVisibility = () => setShowPassword((prev) => !prev);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -214,7 +211,7 @@ export default function Login() {
       // login() already fetches /auth/profile and merges it in internally —
       // await its result directly instead of also fetching and merging it
       // here ourselves and calling login() a second time with that.
-      const mergedUser = await login(token, normalizedUser);
+      const mergedUser = await login(token, normalizedUser, { persist: keepSignedIn });
 
       if (usernameFeature) {
         if (rememberUsername && identifierKind(formData.email) === "username") {
@@ -267,8 +264,7 @@ export default function Login() {
             suspendedAt: data.suspendedAt || null,
           })
         );
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         setIsRedirecting(true);
         navigate("/account-suspended");
         return;
@@ -304,7 +300,7 @@ export default function Login() {
     if (!token) throw new Error("No token received from server");
 
     const normalizedUser = { ...userData, role: normalizeRole(userData.role) };
-    await login(token, normalizedUser);
+    await login(token, normalizedUser, { persist: keepSignedIn });
 
     if (data.reactivated) {
       toast.success("Welcome back — your account has been reactivated.");
@@ -364,8 +360,7 @@ export default function Login() {
             suspendedAt: data.suspendedAt || null,
           })
         );
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         setIsRedirecting(true);
         navigate("/account-suspended");
         return;
@@ -469,36 +464,27 @@ export default function Login() {
                   <label htmlFor="password">Password</label>
                   <Link to="/forgot-password" className="auth-forgot-link">Forgot password?</Link>
                 </div>
-                <div className="auth-input-wrap password-container">
-                  <FaLock className="auth-input-icon" aria-hidden="true" />
-                  <input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    placeholder="Enter your password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                    disabled={loading || isRedirecting}
-                    autoComplete="current-password"
-                    className={touched.password && !formData.password ? "is-error" : ""}
-                  />
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={togglePasswordVisibility}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    disabled={loading || isRedirecting}
-                  >
-                    {showPassword ? <FaEyeSlash /> : <FaEye />}
-                  </button>
-                </div>
+                <PasswordField
+                  wrapperClassName="auth-input-wrap password-container"
+                  toggleClassName="password-toggle"
+                  leadingIcon={<FaLock className="auth-input-icon" aria-hidden="true" />}
+                  id="password"
+                  name="password"
+                  placeholder="Enter your password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                  disabled={loading || isRedirecting}
+                  autoComplete="current-password"
+                  className={touched.password && !formData.password ? "is-error" : ""}
+                />
               </div>
 
               {usernameFeature && (
                 <>
-                  <label className="auth-checkbox-row">
+                  <label className="auth-checkbox-row" htmlFor="login-remember-username">
                     <input
+                      id="login-remember-username"
                       type="checkbox"
                       checked={rememberUsername}
                       onChange={(e) => {
@@ -526,14 +512,18 @@ export default function Login() {
                 </>
               )}
 
-              <label className="auth-checkbox-row">
+              {/* Unticked: the session lives in sessionStorage and ends when the
+                  browser closes. Ticked: localStorage, up to the token's 30 days.
+                  Applies to the Google button below as well. */}
+              <label className="auth-checkbox-row" htmlFor="login-keep-signed-in">
                 <input
+                  id="login-keep-signed-in"
                   type="checkbox"
                   checked={keepSignedIn}
                   onChange={(e) => setKeepSignedIn(e.target.checked)}
                   disabled={loading || isRedirecting}
                 />
-                Keep me signed in
+                {t("login.keepSignedIn")}
               </label>
 
               <button

@@ -3,6 +3,7 @@ import { FaEnvelope } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import { authAPI } from "../services/api";
 import { openEmailPrompt } from "../utils/emailNudge";
+import PasswordField from "./PasswordField";
 
 /**
  * Self-contained "change your sign-in email" panel. Lives outside the main
@@ -133,8 +134,8 @@ export default function EmailChangeCard({ currentEmail }) {
 
           <label className="email-change-card__field">
             <span>Current password</span>
-            <input
-              type="password"
+            <PasswordField
+              id="email-change-current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"

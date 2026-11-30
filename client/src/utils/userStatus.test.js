@@ -12,8 +12,8 @@ test("account state: deleted wins, then banned / deactivated / suspended, else a
   assert.equal(getAccountState({ isActive: false, accountStatus: "suspended", deletedAt: "2026-01-01" }), "deleted");
 });
 
-test("buttons: active gets Deactivate; inactive gets Reactivate + Delete; deleted gets Restore", () => {
-  assert.deepEqual(getAvailableActions({ role: "jobseeker", isActive: true }), { deactivate: true, reactivate: false, delete: false, restore: false });
+test("buttons: active gets Deactivate + Delete; inactive gets Reactivate + Delete; deleted gets Restore", () => {
+  assert.deepEqual(getAvailableActions({ role: "jobseeker", isActive: true }), { deactivate: true, reactivate: false, delete: true, restore: false });
   for (const accountStatus of ["suspended", "banned", "deactivated"]) {
     assert.deepEqual(getAvailableActions({ role: "employer", isActive: false, accountStatus }), { deactivate: false, reactivate: true, delete: true, restore: false });
   }

@@ -151,7 +151,9 @@ const sendMail = async ({ to, subject, text, html, redact = [] }) => {
   if (!to || !String(to).trim()) return { delivered: false, channel: "skipped" };
   const transporter = await buildTransporter();
   // `redact`: secret strings (a one-time link) that must not appear in any log line.
-  const logText = hideSecrets(text, redact);
+  // Backstop: any token=/code= query value is masked even if a sender forgot
+  // to list its link in `redact`.
+  const logText = hideSecrets(text, redact).replace(/([?&](?:token|code)=)[^&\s]+/gi, "$1[hidden]");
   if (!transporter) {
     logToConsole({ to, subject, text: logText });
     return { delivered: false, channel: "console" };
@@ -186,7 +188,7 @@ const sendPasswordResetEmail = async ({ to, name, resetUrl, expiresMinutes = 30 
     button: { url: resetUrl, label: "Choose a new password" },
     footnote: "If you didn't request this, you can ignore this email — your password stays the same.",
   });
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, redact: [resetUrl] });
 };
 
 /**
@@ -260,7 +262,7 @@ const sendEmailVerification = async ({ to, name, verifyUrl, expiresHours = 24 })
     button: { url: verifyUrl, label: "Verify my email" },
     footnote: "If you didn't create this account, you can ignore this email.",
   });
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, redact: [verifyUrl] });
 };
 
 /* ------------------------------------------------------------------ */
@@ -284,7 +286,7 @@ const sendEmailCode = async ({ to, name, code, expiresMinutes = 10 }) => {
     ],
     footnote: "If you did not request this, ignore this email.",
   });
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, redact: [String(code)] });
 };
 
 /** Username reminder, sent only to a verified email on file. */
@@ -328,7 +330,7 @@ const sendEmailChangeVerification = async ({ to, name, verifyUrl, expiresMinutes
     button: { url: verifyUrl, label: "Confirm this email address" },
     footnote: "If you didn't request this, you can ignore this email.",
   });
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, redact: [verifyUrl] });
 };
 
 /**
@@ -388,7 +390,7 @@ const sendRecoveryEmailVerification = async ({ to, name, verifyUrl, expiresMinut
     button: { url: verifyUrl, label: "Confirm this recovery email" },
     footnote: "If you didn't request this, you can ignore this email.",
   });
-  return sendMail({ to, subject, text, html });
+  return sendMail({ to, subject, text, html, redact: [verifyUrl] });
 };
 
 /**

@@ -1,0 +1,45 @@
+{
+  "passwordField": {
+    "show": "Show password",
+    "hide": "Hide password"
+  },
+  "termsConsent": {
+    "title": "Terms and Conditions",
+    "intro": "Before you create an account, please read and accept how STRAM PESO works.",
+    "points": {
+      "accurate": "Give true information about yourself or your business. Fake accounts, fake jobs and recruitment fees are not allowed.",
+      "respect": "Be respectful in messages and comments. Harassment, discrimination and spam lead to suspension.",
+      "data": "PESO Marinduque processes your personal data under the Data Privacy Act of 2012 (RA 10173) to match you with jobs and services.",
+      "oneAccount": "One account per person or business.",
+      "employerAdult": "Employers: you confirm that you are 18 years old or older."
+    },
+    "readFull": "Read the full <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy> (opens in a new tab).",
+    "agree": "I agree",
+    "cancel": "Cancel",
+    "googleNext": "Thank you. Now continue with your Google account:",
+    "continueWithGoogle": "Continue with Google",
+    "signUpWithGoogle": "Sign up with Google",
+    "accepted": "You accepted the Terms and Conditions."
+  },
+  "settings": {
+    "account": {
+      "security": {
+        "addModal": {
+          "stepOf": "Step {{step}} of {{total}}",
+          "verifyTitle": "Verify it's you",
+          "verifyBody": "Confirm it's you with the Google account linked here.",
+          "verifying": "Verifying with Google…",
+          "verifyFailed": "We could not verify your Google sign-in. Please try again.",
+          "mismatch": "That Google account is not the one linked to this account. Use the linked Google account and try again.",
+          "retry": "Retry",
+          "expired": "Your verification expired. Please verify with Google again.",
+          "passwordTitle": "Set your password",
+          "close": "Close",
+          "success": "Password added. You can now sign in with your username or email and password."
+        },
+        "save": "Add password",
+        "saving": "Adding…"
+      }
+    }
+  }
+}

@@ -564,6 +564,10 @@ userSchema.pre("validate", function normaliseCompanySize(next) {
   next();
 });
 
+// Disconnect open sockets whenever a session is revoked (tokenVersion bump,
+// isActive:false, soft delete). See services/socketRevocation.js.
+require("../services/socketRevocation").attachSocketRevocation(userSchema);
+
 // Case-insensitive uniqueness. strength: 2 compares case-insensitively while
 // still treating accented letters as distinct. Both indexes are PARTIAL on
 // `$type: "string"`: a document with no email (or no username) is simply not

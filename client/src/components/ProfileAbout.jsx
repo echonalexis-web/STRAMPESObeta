@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FaGlobeAsia, FaMapMarkerAlt, FaPlus } from "react-icons/fa";
 import useMediaQuery from "../hooks/useMediaQuery";
 import { aboutModel, splitPlace } from "../utils/profileAbout";
+import CountryFlag from "./CountryFlag";
 import "../styles/profile-about.css";
 
 // Phones and small tablets: the bio is clamped to five lines with Show more.
@@ -72,7 +73,10 @@ export default function ProfileAbout({
             const { title, sub } = splitPlace(place);
             return (
               <li key={place} className={`pa-place pa-place--${kind}`}>
-                <span className="pa-place__icon" aria-hidden="true"><Icon /></span>
+                {/* Abroad: the country's flag, so the places are told apart at a glance. */}
+                <span className={`pa-place__icon${kind === "overseas" ? " pa-place__icon--flag" : ""}`} aria-hidden="true">
+                  {kind === "overseas" ? <CountryFlag country={title} /> : <Icon />}
+                </span>
                 <span className="pa-place__text">
                   <span className="pa-place__title">{title}</span>
                   {sub ? <span className="pa-place__sub">{sub}</span> : null}

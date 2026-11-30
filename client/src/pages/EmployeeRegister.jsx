@@ -2,12 +2,15 @@ import { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
-import GoogleSignInButton from "../components/GoogleSignInButton";
+import GoogleTermsButton from "../components/GoogleTermsButton";
+import TermsConsentModal from "../components/TermsConsentModal";
+import PasswordField from "../components/PasswordField";
 import { useTranslation } from "react-i18next";
 import { useToast } from "../components/feedback/context";
 import RegistrationLayout from "../components/RegistrationLayout";
 import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
-import { FaEye, FaEyeSlash, FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
+import { FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
+import { clearSession } from "../utils/authStorage";
 
 const normalizeRole = (role) => (role === "employee" || role === "resident" ? "jobseeker" : role);
 
@@ -77,7 +80,9 @@ const formatApiError = (err, fallback = "Registration failed") => {
 
 export default function EmployerRegister() {
   const { t } = useTranslation();
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  // Terms are accepted in TermsConsentModal (opened by "Create Employer
+  // Account" or the Google button), not with a checkbox on the form.
+  const [termsOpen, setTermsOpen] = useState(false);
   // Employers attest they are 18 or older. No date of birth is collected or stored for employers.
   const [confirmedAdult, setConfirmedAdult] = useState(false);
   const [formData, setFormData] = useState({
@@ -94,7 +99,6 @@ export default function EmployerRegister() {
   const [loading, setLoading] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState([]);
   const [touched, setTouched] = useState({});
-  const [showPassword, setShowPassword] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -191,16 +195,19 @@ export default function EmployerRegister() {
       return;
     }
 
-    if (!agreedToTerms) {
-      showError("Please agree to the Terms of Service and Privacy Policy to continue.");
-      return;
-    }
+    // Everything checks out: ask for the Terms and Conditions before creating
+    // the account. createAccount() runs only after "I agree".
+    setTermsOpen(true);
+  };
 
+  const createAccount = async () => {
+    setTermsOpen(false);
     setLoading(true);
 
     try {
       const trimmedData = {
         confirmAdult: true,
+        acceptTerms: true,
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
@@ -231,16 +238,14 @@ export default function EmployerRegister() {
     }
   };
 
+  // The 18+ confirmation for a Google sign-up is part of the terms dialog
+  // (see the employerAdult point), so no form checkbox is needed first.
   const handleGoogleCredential = async (credential) => {
     showError("");
     setSuccess("");
-    if (!confirmedAdult) {
-      showError(t("errors.codes.EMPLOYER_ADULT_ATTESTATION_REQUIRED"));
-      return;
-    }
     setLoading(true);
     try {
-      const { data } = await authAPI.google(credential, "employer", true);
+      const { data } = await authAPI.google(credential, "employer", true, { acceptTerms: true });
       const token = data.token;
       const userData = data.user || {};
       if (!token) throw new Error("Invalid response from server");
@@ -276,8 +281,7 @@ export default function EmployerRegister() {
             suspendedAt: d.suspendedAt || null,
           })
         );
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         navigate("/account-suspended");
         return;
       }
@@ -380,33 +384,22 @@ export default function EmployerRegister() {
 
         <div className="form-group">
           <label htmlFor="password">Password</label>
-          <div className="auth-input-wrap password-wrapper">
-            <FaLock className="auth-input-icon" aria-hidden="true" />
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              name="password"
-              placeholder="Create a password"
-              value={formData.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              onFocus={handleFocus}
-              required
-              disabled={loading}
-              autoComplete="new-password"
-              className={touched.password && !formData.password ? "is-error" : ""}
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              disabled={loading}
-            >
-              {showPassword ? <FaEyeSlash /> : <FaEye />}
-            </button>
-          </div>
+          <PasswordField
+            wrapperClassName="auth-input-wrap password-wrapper"
+            toggleClassName="password-toggle"
+            leadingIcon={<FaLock className="auth-input-icon" aria-hidden="true" />}
+            id="password"
+            name="password"
+            placeholder="Create a password"
+            value={formData.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            onFocus={handleFocus}
+            required
+            disabled={loading}
+            autoComplete="new-password"
+            className={touched.password && !formData.password ? "is-error" : ""}
+          />
 
           {showPasswordRequirements && (
             <div className="password-requirements">
@@ -422,8 +415,9 @@ export default function EmployerRegister() {
           )}
         </div>
 
-        <label className="auth-checkbox-row">
+        <label className="auth-checkbox-row" htmlFor="employer-confirm-adult">
           <input
+            id="employer-confirm-adult"
             type="checkbox"
             checked={confirmedAdult}
             onChange={(e) => setConfirmedAdult(e.target.checked)}
@@ -432,33 +426,24 @@ export default function EmployerRegister() {
           <span>{t("ageGate.employerAttest")}</span>
         </label>
 
-        <label className="auth-checkbox-row">
-          <input
-            type="checkbox"
-            checked={agreedToTerms}
-            onChange={(e) => setAgreedToTerms(e.target.checked)}
-            disabled={loading}
-          />
-          <span>
-            I have read and agree to the{" "}
-            <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</Link>,{" "}
-            <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>, and{" "}
-            <Link to="/cookies" target="_blank" rel="noopener noreferrer">Cookie Policy</Link>.
-          </span>
-        </label>
-
-        <button type="submit" className="auth-button" disabled={loading || !agreedToTerms || !confirmedAdult}>
+        <button type="submit" className="auth-button" disabled={loading || !confirmedAdult}>
           <FaUserPlus aria-hidden="true" />
           {loading ? "Creating Account..." : "Create Employer Account"}
         </button>
       </form>
 
-      <GoogleSignInButton onCredential={handleGoogleCredential} text="signup_with" fullWidth />
+      <TermsConsentModal
+        open={termsOpen}
+        onAgree={createAccount}
+        onCancel={() => setTermsOpen(false)}
+      />
 
-      <p className="auth-terms-footer">
-        By continuing with Google, you agree to the{" "}
-        <Link to="/terms">Terms of Service</Link> &amp; <Link to="/privacy">Privacy Policy</Link>.
-      </p>
+      <GoogleTermsButton
+        onCredential={handleGoogleCredential}
+        text="signup_with"
+        disabled={loading}
+        extraPoints={["employerAdult"]}
+      />
 
       <p className="auth-link">
         Already have an account? <Link to="/login">Log in</Link>

@@ -55,3 +55,38 @@ describe("mailService.sendMail redaction", () => {
     expect(logSpy.mock.calls.flat().join("\n")).toContain(LINK);
   });
 });
+
+describe("mailService senders hide their one-time secrets", () => {
+  let logSpy;
+  beforeEach(() => {
+    jest.resetModules();
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_SERVICE;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => logSpy.mockRestore());
+
+  test("password reset link never reaches the console fallback", async () => {
+    const mail = require("../services/mailService");
+    const resetUrl = "https://app.example/reset-password?token=" + "ab".repeat(32) + "&email=a%40b.c";
+    await mail.sendPasswordResetEmail({ to: "a@b.c", name: "A", resetUrl });
+    const printed = logSpy.mock.calls.flat().join("\n");
+    expect(printed).not.toContain("ab".repeat(32));
+  });
+
+  test("email code never reaches the console fallback", async () => {
+    const mail = require("../services/mailService");
+    await mail.sendEmailCode({ to: "a@b.c", name: "A", code: "482913" });
+    const printed = logSpy.mock.calls.flat().join("\n");
+    expect(printed).not.toContain("482913");
+  });
+
+  test("backstop masks token= values a sender forgot to list", async () => {
+    const mail = require("../services/mailService");
+    await mail.sendMail({ to: "a@b.c", subject: "x", text: "go https://app.example/x?token=SECRETVALUE123", html: "" });
+    const printed = logSpy.mock.calls.flat().join("\n");
+    expect(printed).not.toContain("SECRETVALUE123");
+  });
+});

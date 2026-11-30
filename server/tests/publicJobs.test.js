@@ -205,6 +205,18 @@ describe.each(["/api/jobs", "/api/v1/jobs"])("%s public list", (prefix) => {
   });
 });
 
+describe("employers that no longer exist", () => {
+  test("postings whose employer account was removed from the database never appear, in the list, a search, or by id", async () => {
+    JOBS = [job(1), job(2, { employer: "gone" }), job(3, { employer: "gone", title: "Orphan welder" })];
+    const list = await request(app).get("/api/jobs/public");
+    expect(ids(list)).toEqual([id(1)]);
+    expect(list.body.total).toBe(1);
+    expect(ids(await request(app).get("/api/jobs/public").query({ q: "orphan" }))).toEqual([]);
+    expect((await request(app).get(`/api/jobs/public/${id(2)}`)).status).toBe(404);
+    expect((await request(app).get(`/api/v1/jobs/${id(3)}`)).status).toBe(404);
+  });
+});
+
 describe("employer name", () => {
   test("an employer with no company name shows its business name; one with a company name keeps it; the account holder's name never appears", async () => {
     JOBS = [job(1), job(2, { employer: "e5" })];

@@ -280,7 +280,7 @@ describe("row menu", () => {
     await screen.findByText("Active One");
 
     await user.click(screen.getByRole("button", { name: "More actions for Active One" }));
-    expect(menuItems()).toEqual(["Deactivate"]);
+    expect(menuItems()).toEqual(["Deactivate", "Delete"]);
 
     await user.click(screen.getByRole("button", { name: "More actions for Suspended One" }));
     expect(menuItems()).toEqual(["Reactivate", "Delete"]);
@@ -301,7 +301,7 @@ describe("row menu", () => {
     await user.click(second);
     expect(second.getAttribute("aria-expanded")).toBe("true");
     expect(first.getAttribute("aria-expanded")).toBe("false");
-    expect(menuItems()).toHaveLength(1);
+    expect(menuItems()).toHaveLength(2);
   });
 
   test("Escape closes the menu and returns focus to the More actions button", async () => {

@@ -2088,6 +2088,15 @@
   .jsd-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 }
 
+/* Recent openings (at most 4 cards): two columns, and a card left alone on
+   its row (1 or 3 openings) takes the whole row instead of leaving half of it
+   empty. Two classes so it wins over the shared .jsd-grid rules above and in
+   profile-redesign.css. */
+@media (min-width: 768px) {
+  .jsd-grid.jsd-grid--fill { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jsd-grid.jsd-grid--fill > .jsd-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
 @media (min-width: 1440px) {
   .jsd { padding-inline: var(--ds-space-8); }
 }

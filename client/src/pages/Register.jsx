@@ -2,17 +2,20 @@
 import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
-import GoogleSignInButton from "../components/GoogleSignInButton";
+import GoogleTermsButton from "../components/GoogleTermsButton";
+import TermsConsentModal from "../components/TermsConsentModal";
+import PasswordField from "../components/PasswordField";
 import { useToast } from "../components/feedback/context";
 import RegistrationLayout from "../components/RegistrationLayout";
 import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
-import { FaEye, FaEyeSlash, FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
+import { FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import DobPrompt from "../components/DobPrompt";
 import { checkDobInput, getManilaTodayISO } from "../utils/age";
 import { translateErrorCode } from "../utils/apiErrors";
 import { isUsernameSignupEnabled, passwordProblems, MIN_PASSWORD_LENGTH_USERNAME_ONLY } from "../utils/usernameSignup";
 import "../styles/username-signup.css";
+import { clearSession } from "../utils/authStorage";
 
 // Honest limit: this only remembers an under-15 attempt for this browser
 // session so the form is not offered again straight away. A determined child can
@@ -115,7 +118,9 @@ export default function Register() {
     password: "",
     username: "",
   });
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  // Terms are accepted in TermsConsentModal, opened by "Create Account" once
+  // the form is valid (and by the Google button), not with a checkbox.
+  const [termsOpen, setTermsOpen] = useState(false);
   // Optional — leaving it blank gets an auto-suggested one instead (see
   // authController.register). Live-checked the same way Settings' own
   // username editor does, against the same public, rate-limited endpoint.
@@ -130,7 +135,6 @@ export default function Register() {
   const [signupToken, setSignupToken] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [touched, setTouched] = useState({});
-  const [showPassword, setShowPassword] = useState(false);
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   // Set once registration succeeds — there's no session to log into yet
   // (see handleSubmit), so this replaces the form with a "check your email"
@@ -283,11 +287,13 @@ export default function Register() {
       return;
     }
 
-    if (!agreedToTerms) {
-      showError("Please agree to the Terms of Service and Privacy Policy to continue.");
-      return;
-    }
+    // Everything checks out: ask for the Terms and Conditions before creating
+    // the account. createAccount() runs only after "I agree".
+    setTermsOpen(true);
+  };
 
+  const createAccount = async () => {
+    setTermsOpen(false);
     setLoading(true);
 
     try {
@@ -300,6 +306,7 @@ export default function Register() {
 
       if (usernameMode) {
         const { data } = await authAPI.register({
+          acceptTerms: true,
           signupMode: "username",
           name: composedName,
           surname,
@@ -321,6 +328,7 @@ export default function Register() {
       }
 
       const { data: registerResponse } = await authAPI.register({
+        acceptTerms: true,
         name: composedName,
         surname,
         firstName,
@@ -407,7 +415,7 @@ export default function Register() {
     showError("");
     setLoading(true);
     try {
-      const { data } = await authAPI.google(credential, "jobseeker");
+      const { data } = await authAPI.google(credential, "jobseeker", false, { acceptTerms: true });
       if (data?.code === "DOB_REQUIRED" && data.pendingToken) {
         setPendingGoogleToken(data.pendingToken);
         return;
@@ -426,8 +434,7 @@ export default function Register() {
             suspendedAt: d.suspendedAt || null,
           })
         );
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+        clearSession();
         navigate("/account-suspended");
         return;
       }
@@ -642,33 +649,22 @@ export default function Register() {
 
         <div className="form-group">
           <label htmlFor="password">Password</label>
-          <div className="auth-input-wrap password-wrapper">
-            <FaLock className="auth-input-icon" aria-hidden="true" />
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              name="password"
-              placeholder="Create a password"
-              value={formData.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              onFocus={handleFocus}
-              required
-              disabled={loading}
-              autoComplete="new-password"
-              className={touched.password && !formData.password ? "is-error" : ""}
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              disabled={loading}
-            >
-              {showPassword ? <FaEyeSlash /> : <FaEye />}
-            </button>
-          </div>
+          <PasswordField
+            wrapperClassName="auth-input-wrap password-wrapper"
+            toggleClassName="password-toggle"
+            leadingIcon={<FaLock className="auth-input-icon" aria-hidden="true" />}
+            id="password"
+            name="password"
+            placeholder="Create a password"
+            value={formData.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            onFocus={handleFocus}
+            required
+            disabled={loading}
+            autoComplete="new-password"
+            className={touched.password && !formData.password ? "is-error" : ""}
+          />
 
           {showPasswordRequirements && (
             <div className="password-requirements">
@@ -708,23 +704,6 @@ export default function Register() {
           </>
         )}
 
-        <label className="auth-checkbox-row">
-          <input
-            type="checkbox"
-            checked={agreedToTerms}
-            onChange={(e) => setAgreedToTerms(e.target.checked)}
-            disabled={loading}
-          />
-          <span>
-            I have read and agree to the{" "}
-            <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</Link>,{" "}
-            <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>, and{" "}
-            <Link to="/cookies" target="_blank" rel="noopener noreferrer">Cookie Policy</Link>.
-          </span>
-        </label>
-
-        {/* Not disabled while terms are unticked: a dead button gave no feedback.
-            handleSubmit already stops with "Please agree to the Terms..." */}
         <button type="submit" className="auth-button" disabled={loading}>
           <FaUserPlus aria-hidden="true" />
           {loading
@@ -738,7 +717,12 @@ export default function Register() {
       </form>
       )}
 
-      {!success && !ageBlocked && <GoogleSignInButton onCredential={handleGoogleCredential} text="signup_with" fullWidth />}
+      {!success && !ageBlocked && (
+        <GoogleTermsButton onCredential={handleGoogleCredential} text="signup_with" disabled={loading} />
+      )}
+      {!success && !ageBlocked && (
+        <TermsConsentModal open={termsOpen} onAgree={createAccount} onCancel={() => setTermsOpen(false)} />
+      )}
       <DobPrompt
         isOpen={Boolean(pendingGoogleToken)}
         onSubmit={handleGoogleDob}
@@ -746,13 +730,6 @@ export default function Register() {
         title={t("ageGate.googleTitle")}
         description={t("ageGate.googleBody")}
       />
-
-      {!success && (
-        <p className="auth-terms-footer">
-          By continuing with Google, you agree to the{" "}
-          <Link to="/terms">Terms of Service</Link> &amp; <Link to="/privacy">Privacy Policy</Link>.
-        </p>
-      )}
 
       <p className="auth-link">
         Already have an account? <Link to="/login" onClick={(e) => {

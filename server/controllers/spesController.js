@@ -7,7 +7,8 @@ const { sendError } = require("../utils/sendError");
 const { getAgeTier, getAgeFromDate, dobRangeForTier, TIERS, SPES_MIN_AGE, SPES_MAX_AGE } = require("../utils/age");
 const { getAgeDenial, sendAgeDenial } = require("../utils/ageAccess");
 const { escapeRegex } = require("../utils/sanitize");
-const { APPLICANT_TYPES, requiredSlotsFor, ALL_SLOTS } = require("../utils/spesDocuments");
+const { APPLICANT_TYPES, requiredSlotsFor, ALL_SLOTS, requirementsStatus } = require("../utils/spesDocuments");
+const { validateGradeInput, evaluateGrade } = require("../config/spesGrading");
 const {
   STATUS,
   EXCLUDED_STATUSES,
@@ -28,10 +29,6 @@ const { isGuardianRequired } = require("../config/spes");
 const getUserId = (req) => req.user.id || req.user._id;
 
 const RELEASABLE_OUTCOMES = ["accepted", "waitlisted", "not_accepted"];
-const GWA_SCALES = {
-  percent: { min: 0, max: 100 },
-  one_to_five: { min: 1, max: 5 },
-};
 const SCORE_MIN = 0;
 const SCORE_MAX = 100;
 
@@ -80,7 +77,12 @@ const gateResult = (appDoc) => {
     obj.needsResubmission = { reason: "", requestedAt: null };
   }
   (obj.documents || []).forEach((d) => {
-    if (d.verification) delete d.verification.by;
+    if (d.verification) {
+      delete d.verification.by;
+      // A remark on a verified document is staff-only; the applicant only ever sees
+      // the reason a document must be replaced.
+      if (d.verification.state !== "needs_replacement") d.verification.reason = "";
+    }
   });
 
   if (!published) {
@@ -114,6 +116,11 @@ const adminView = (appDoc) => {
   // "No profile name" and "account no longer exists" read differently to staff.
   obj.applicantDeleted = !applicant;
   obj.applicantMissingProfile = Boolean(applicant) && !String(applicant.name || "").trim();
+  // Which grade this applicant is judged on (chosen by their level, never by hand),
+  // and where their document requirements stand. Both are derived on every read.
+  const isOsy = obj.applicantType === APPLICANT_TYPES.OSY || obj.isOutOfSchoolYouth === true;
+  obj.gradeEvaluation = isOsy ? null : evaluateGrade(obj);
+  obj.requirements = requirementsStatus(obj, program);
   return obj;
 };
 
@@ -228,19 +235,15 @@ exports.applyToSpes = async (req, res) => {
       return fail(res, 400, "SPES_STUDENT_FIELDS_REQUIRED", "School and year level are required for enrolled students.");
     }
 
+    // The grade asked for follows the level: a high school applicant gives a general
+    // average (percent), a college / TVET applicant a GWA on either scale. See config/spesGrading.js.
     let gwa = null;
     let gwaScale = null;
     if (!isOsy) {
-      gwaScale = String(body.gwaScale || "").trim();
-      if (!GWA_SCALES[gwaScale]) {
-        return fail(res, 400, "SPES_GWA_INVALID", "Choose a GWA scale and enter a valid GWA.");
-      }
-      const n = Number(body.gwa);
-      const { min, max } = GWA_SCALES[gwaScale];
-      if (body.gwa === undefined || body.gwa === "" || !Number.isFinite(n) || n < min || n > max) {
-        return fail(res, 400, "SPES_GWA_INVALID", "Choose a GWA scale and enter a valid GWA.");
-      }
-      gwa = n;
+      const grade = validateGradeInput({ gradeLevel, gwa: body.gwa, gwaScale: body.gwaScale });
+      if (!grade.ok) return fail(res, 400, grade.code, grade.message);
+      gwa = grade.gwa;
+      gwaScale = grade.gwaScale;
     }
 
     const contactNumber = String(body.contactNumber || "").trim().slice(0, 40);
@@ -587,6 +590,18 @@ exports.getSpesResultsRoster = async (req, res) => {
       return res.json({ published: false, roster: [] });
     }
 
+    // Named beneficiary lists (often minors) stay inside the program: staff and
+    // people who applied to this posting only. Everyone else gets the summary.
+    const isStaff = ["admin", "superadmin"].includes(req.user.role);
+    if (!isStaff && !(await SpesApplication.exists({ applicant: getUserId(req), ...applicationFilterFor(posting) }))) {
+      return res.json({
+        published: true,
+        summary: posting.results.summary || "",
+        resultsUrl: posting.results.url || "",
+        roster: [],
+      });
+    }
+
     const apps = await SpesApplication.find({
       ...applicationFilterFor(posting),
       "result.outcome": { $in: ["accepted", "waitlisted"] },
@@ -782,7 +797,8 @@ const notifyApplicantStatus = async (req, app, kind) => {
   );
 };
 
-// Staff verify one document: verified, or needs replacement with a reason.
+// Staff verify one document: verified (optional remark), or rejected as "needs
+// replacement" (a reason is required: the applicant is told what to fix).
 exports.adminVerifyDocument = async (req, res) => {
   try {
     const { state, reason } = req.body || {};
@@ -804,7 +820,8 @@ exports.adminVerifyDocument = async (req, res) => {
 
     doc.verification = {
       state,
-      reason: state === "needs_replacement" ? trimmed : "",
+      // Kept for verified too (a staff remark); "pending" resets it.
+      reason: state === "pending" ? "" : trimmed,
       by: getUserId(req),
       at: new Date(),
     };

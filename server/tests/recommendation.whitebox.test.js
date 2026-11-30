@@ -7,6 +7,7 @@ jest.mock("../utils/jobVisibility", () => ({
   ...jest.requireActual("../utils/jobVisibility"),
   // Employer gate stubbed to "nobody is locked": plain functions so resetAllMocks keeps them.
   getUnlistedEmployerIds: async () => [],
+  getListedEmployerIds: async () => ["listed-employer"],
   withListedEmployers: async (filter) => filter,
 }));
 jest.mock("../models/JobVacancy", () => ({ updateMany: jest.fn(), find: jest.fn(), findById: jest.fn() }));
@@ -81,7 +82,8 @@ describe("hybridSearch: parameters and filter", () => {
   test("WB-REC-02 base filter: active, not closed, not archived; nothing else without params", async () => {
     jobs([]);
     await search();
-    expect(filterUsed()).toEqual({ isActive: true, status: { $ne: "closed" }, archived: { $ne: true } });
+    // Plus the employer gate: only an existing, listed employer's postings.
+    expect(filterUsed()).toEqual({ isActive: true, status: { $ne: "closed" }, archived: { $ne: true }, employer: { $in: ["listed-employer"] } });
   });
 
   test.each([

@@ -9,7 +9,7 @@ const { escapeRegex } = require('../utils/sanitize');
 const { canPersonalizeRecommendations } = require('../utils/personalizationEligibility');
 const logger = require('../utils/logger');
 const User = require('../models/User');
-const { getUnlistedEmployerIds, withListedEmployers } = require('../utils/jobVisibility');
+const { getListedEmployerIds, withListedEmployers } = require('../utils/jobVisibility');
 const { scrubEmployerForJobPayload } = require('../services/profileProjection');
 
 // A signed-out caller can page through at most this many results and ask for at most
@@ -95,8 +95,9 @@ exports.hybridSearch = async (req, res) => {
 
     // Postings of a suspended, banned or deactivated employer are unlisted:
     // one employer gate, shared with every other public job query.
-    const unlistedEmployerIds = await getUnlistedEmployerIds();
-    if (unlistedEmployerIds.length) filter.employer = { $nin: unlistedEmployerIds };
+    // Only postings of an employer that exists and is listed (a deleted or removed
+    // account's orphaned postings never show).
+    filter.employer = { $in: await getListedEmployerIds() };
 
     if (q) {
       const qRegex = escapeRegex(String(q).trim().slice(0, 100));

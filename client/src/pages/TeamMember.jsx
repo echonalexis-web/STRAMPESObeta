@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import SiteFooter from "../components/SiteFooter";
@@ -74,6 +74,18 @@ function Section({ id, titleKey, children }) {
   );
 }
 
+// Optional outbound link on a project or award. Only http(s) URLs render.
+function ItemLink({ url, kind }) {
+  const { t } = useTranslation();
+  const href = safeUrl(url);
+  if (!href) return null;
+  return (
+    <a className="tp-link-btn" href={href} target="_blank" rel="noopener noreferrer">
+      {kind === "post" ? t("teamProfile.viewPost") : t("teamProfile.visitSite")}
+    </a>
+  );
+}
+
 function ProjectCard({ project, id }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -98,6 +110,7 @@ function ProjectCard({ project, id }) {
           )}
         </>
       )}
+      <ItemLink url={project.url} kind={project.urlKind || "site"} />
     </li>
   );
 }
@@ -107,9 +120,8 @@ export default function TeamMember() {
   const { t } = useTranslation();
   const member = findTeamMember(slug);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [slug]);
+  // Starting at the top on Previous/Next (and restoring the position on Back) is
+  // ScrollManager's job for every page; a scroll here used to override it.
 
   if (!member) return <Navigate to="/about#team" replace />;
 
@@ -283,6 +295,7 @@ export default function TeamMember() {
                   </div>
                   {featured.issuer && <p className="tp-featured__issuer">{featured.issuer}</p>}
                   {featured.description && <p className="tp-text">{featured.description}</p>}
+                  <ItemLink url={featured.url} kind={featured.urlKind || "post"} />
                   {projectIndex >= 0 && (
                     <button type="button" className="tp-link-btn" onClick={() => scrollToId(`tp-project-${projectIndex}`)}>
                       {t("teamProfile.seeProject", { title: featured.projectTitle })}
@@ -296,6 +309,7 @@ export default function TeamMember() {
                         <strong>{a.title}</strong>
                         {meta(a.issuer, a.year) && <span className="tp-meta">{meta(a.issuer, a.year)}</span>}
                         {a.description && <p>{a.description}</p>}
+                        <ItemLink url={a.url} kind={a.urlKind || "post"} />
                       </li>
                     ))}
                   </ul>

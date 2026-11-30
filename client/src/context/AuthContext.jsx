@@ -1,5 +1,12 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { authAPI } from "../services/api";
+import {
+  getToken as readToken,
+  setToken as writeToken,
+  getStoredUser,
+  setStoredUser,
+  clearSession,
+} from "../utils/authStorage";
 
 const AuthContext = createContext();
 
@@ -38,10 +45,10 @@ const mergeProfileIntoUser = (userData = {}, profileData = {}) => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUserState] = useState(() => {
-    const u = localStorage.getItem("user");
-    return u ? normalizeUser(JSON.parse(u)) : null;
+    const u = getStoredUser();
+    return u ? normalizeUser(u) : null;
   });
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
+  const [token, setToken] = useState(() => readToken());
   const [loading, setLoading] = useState(true);
 
   const persistUser = (nextUser) => {
@@ -52,15 +59,16 @@ export const AuthProvider = ({ children }) => {
       // (e.g. a 17-year-old who just turned 18).
       // eslint-disable-next-line no-unused-vars
       const { ageTier, ...persistable } = normalizedUser;
-      localStorage.setItem("user", JSON.stringify(persistable));
+      setStoredUser(JSON.stringify(persistable));
     } else {
       localStorage.removeItem("user");
+      sessionStorage.removeItem("user");
     }
     setUserState(normalizedUser);
   };
 
   const hydrateUserProfile = async () => {
-    const currentToken = localStorage.getItem("token");
+    const currentToken = readToken();
     if (!currentToken) {
       setLoading(false);
       return;
@@ -91,10 +99,10 @@ export const AuthProvider = ({ children }) => {
     const handleStorageChange = (event) => {
       if (event.key !== "token" && event.key !== "user" && event.key !== null) return;
 
-      const nextToken = localStorage.getItem("token");
-      const nextUserRaw = localStorage.getItem("user");
+      const nextToken = readToken();
+      const nextUser = getStoredUser();
       setToken(nextToken);
-      setUserState(nextUserRaw ? normalizeUser(JSON.parse(nextUserRaw)) : null);
+      setUserState(nextUser ? normalizeUser(nextUser) : null);
     };
 
     // Same-tab counterpart: the Axios interceptor (services/api.js) clears
@@ -121,10 +129,13 @@ export const AuthProvider = ({ children }) => {
   // right away (e.g. to decide where to navigate next) can use the return
   // value directly instead of re-fetching/re-merging the profile itself —
   // login() already does exactly that internally.
-  const login = async (tokenValue, userValue) => {
+  //
+  // options.persist: true = keep signed in after the browser closes
+  // (localStorage), false = this browser session only (sessionStorage),
+  // omitted = keep the current mode (localStorage for a fresh sign-in).
+  const login = async (tokenValue, userValue, options = {}) => {
     const normalizedUser = normalizeUser(userValue);
-    localStorage.setItem("token", tokenValue);
-    localStorage.setItem("tokenExpiry", (Date.now() + 30 * 24 * 60 * 60 * 1000).toString());
+    writeToken(tokenValue, options);
     setToken(tokenValue);
     persistUser(normalizedUser);
 
@@ -142,9 +153,7 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     setUserState(null);
     setToken(null);
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("tokenExpiry");
+    clearSession();
   };
 
   return (

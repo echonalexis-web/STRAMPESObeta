@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import { getToken } from "../utils/authStorage";
 
 const SocketContext = createContext(null);
 
@@ -27,7 +28,7 @@ export const SocketProvider = ({ children, userId }) => {
       return;
     }
 
-    const token = localStorage.getItem("token");
+    const token = getToken();
     if (!token) {
       console.warn("⚠️ No token found, skipping socket connection");
       setSocket(null);
@@ -92,6 +93,27 @@ export const SocketProvider = ({ children, userId }) => {
       console.log("🔌 Socket disconnected:", reason);
       setIsConnected(false);
 
+      // The server cuts this user's sockets when the session is revoked
+      // (tokenVersion bump: password changed or added). If this tab was
+      // handed a fresh token, reconnect with it instead of staying offline
+      // until a reload. The server cuts the socket while it saves, so the
+      // HTTP response carrying the new token usually lands a moment later:
+      // check again after a short wait.
+      if (reason === "io server disconnect") {
+        const usedToken = newSocket.auth?.token;
+        const tryFreshToken = () => {
+          const freshToken = getToken();
+          if (socketRef.current !== newSocket || newSocket.connected) return true;
+          if (freshToken && freshToken !== usedToken) {
+            newSocket.auth = { token: freshToken };
+            newSocket.connect();
+            return true;
+          }
+          return false;
+        };
+        if (!tryFreshToken()) setTimeout(tryFreshToken, 2000);
+      }
+
       if (reason === "io server disconnect" || reason === "transport close") {
         setSocket(null);
       }
@@ -150,7 +172,7 @@ export const SocketProvider = ({ children, userId }) => {
   useEffect(() => {
     const handleReconnect = () => {
       if (socketUserId && !socketRef.current?.connected) {
-        const token = localStorage.getItem("token");
+        const token = getToken();
         if (token && socketRef.current) {
           socketRef.current.auth = { token };
           socketRef.current.connect();

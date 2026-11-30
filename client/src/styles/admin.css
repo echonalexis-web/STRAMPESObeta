@@ -2679,6 +2679,10 @@
 
 .admin-audit-pagination__rows label {
   font-weight: 500;
+  /* Two lines ("Rows per" / "page"), never one word per line. */
+  flex: 0 0 auto;
+  max-width: 4.4rem;
+  line-height: 1.25;
 }
 
 .admin-audit-pagination__rows select {

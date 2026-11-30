@@ -7,6 +7,7 @@ import "../styles/username-signup.css";
 import "../styles/idOcr.css";
 import { isUsernameSignupEnabled } from "../utils/usernameSignup";
 import { phoneProblem } from "../utils/phone";
+import PasswordField from "../components/PasswordField";
 
 export default function StaffAccountRecovery() {
   const { t } = useTranslation();
@@ -70,8 +71,8 @@ export default function StaffAccountRecovery() {
     {!completed && (links.contactToken ? <button className="auth-button" disabled={saving} onClick={verify}>{t("staffRecovery.verifyContact")}</button> : <form onSubmit={submit}>
       {links.recoveryToken ? <>
         <p>{t("staffRecovery.finishHint")}</p>
-        <label>{t("staffRecovery.newPassword")}<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-        <label>{t("staffRecovery.confirmPassword")}<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
+        <label htmlFor="staff-recovery-new-password">{t("staffRecovery.newPassword")}<PasswordField id="staff-recovery-new-password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <label htmlFor="staff-recovery-confirm-password">{t("staffRecovery.confirmPassword")}<PasswordField id="staff-recovery-confirm-password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
       </> : <>
         {phoneOption && <fieldset className="su-mode" style={{ border: 0, margin: 0 }}><legend className="su-mode__legend">{t("recoveryPhone.contactMethodLabel")}</legend>
           <button type="button" className="su-mode__btn" aria-pressed={!usePhone} onClick={() => setContactMethod("email")}>{t("recoveryPhone.methodEmail")}</button>

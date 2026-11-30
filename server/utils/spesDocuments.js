@@ -36,6 +36,40 @@ const requiredSlotsFor = (program, applicantType) => {
   });
 };
 
+// Where an application's requirements stand, for the admin record. Each required slot
+// is "verified", "rejected" (staff said it needs replacing), "pending" (uploaded, not
+// reviewed) or "missing". `overall` is "rejected" if any is rejected, else "incomplete"
+// if any is missing, else "pending" if any is unreviewed, else "verified". An older
+// application whose files have no slot is judged on the files it has.
+const requirementsStatus = (application, program) => {
+  const applicantType =
+    application?.applicantType === APPLICANT_TYPES.OSY || application?.isOutOfSchoolYouth === true
+      ? APPLICANT_TYPES.OSY
+      : APPLICANT_TYPES.STUDENT;
+  const docs = Array.isArray(application?.documents) ? application.documents : [];
+  const stateOf = (doc) => {
+    if (!doc) return "missing";
+    const state = doc.verification?.state;
+    if (state === "verified") return "verified";
+    if (state === "needs_replacement") return "rejected";
+    return "pending";
+  };
+
+  let states;
+  if (docs.length > 0 && docs.every((d) => !d.slot)) {
+    states = docs.map(stateOf);
+  } else {
+    const bySlot = new Map(docs.filter((d) => d.slot).map((d) => [d.slot, d]));
+    states = requiredSlotsFor(program, applicantType).map((slot) => stateOf(bySlot.get(slot)));
+  }
+
+  const count = (name) => states.filter((s) => s === name).length;
+  const counts = { verified: count("verified"), rejected: count("rejected"), pending: count("pending"), missing: count("missing") };
+  const overall =
+    counts.rejected > 0 ? "rejected" : counts.missing > 0 || states.length === 0 ? "incomplete" : counts.pending > 0 ? "pending" : "verified";
+  return { overall, total: states.length, ...counts };
+};
+
 // Upload limits: the single source of truth on the server. The client mirrors these in
 // client/src/utils/spesUploadLimits.js; change both together.
 // Documents: PDF and photos only, 5 MB each, one file per slot.
@@ -62,4 +96,5 @@ module.exports = {
   SPES_MAX_FILES_PER_APPLICATION,
   defaultRequiredSlots,
   requiredSlotsFor,
+  requirementsStatus,
 };

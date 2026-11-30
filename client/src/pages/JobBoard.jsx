@@ -21,6 +21,7 @@ import {
   parseFilters,
   serializeFilters,
 } from "../utils/liveSearch";
+import { getToken } from "../utils/authStorage";
 
 export default function JobBoard() {
   const navigate = useNavigate();
@@ -137,7 +138,7 @@ export default function JobBoard() {
 
       // Sync preferredIndustries from backend to user context
       if (jobsResponse.data.preferredIndustries && Array.isArray(jobsResponse.data.preferredIndustries)) {
-        const token = localStorage.getItem("token");
+        const token = getToken();
         const updatedUser = { ...user, preferredIndustries: jobsResponse.data.preferredIndustries };
         if (token) {
           login(token, updatedUser);

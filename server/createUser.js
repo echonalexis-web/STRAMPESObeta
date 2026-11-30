@@ -19,15 +19,17 @@ const createUser = async () => {
   try {
     const name = process.argv[2];
     const email = process.argv[3];
-    const password = process.argv[4];
-    const role = process.argv[5] || "jobseeker"; // Default to 'jobseeker'
+    const role = process.argv[4] || "jobseeker"; // Default to 'jobseeker'
+    // The password comes from an env var, not argv, so it never lands in
+    // shell history or the process list.
+    const password = process.env.CREATE_USER_PASSWORD;
 
     if (!name || !email || !password) {
       console.log(
-        "Please provide name, email, and password as arguments."
+        "Please provide name and email as arguments and the password in CREATE_USER_PASSWORD."
       );
       console.log(
-        "Usage: node createUser.js <name> <email> <password> [role]"
+        "Usage: CREATE_USER_PASSWORD='<password>' node createUser.js <name> <email> [role]"
       );
       return;
     }
@@ -49,9 +51,10 @@ const createUser = async () => {
       role,
     });
 
-    console.log(`User with role '${role}' created successfully:`, user);
+    // Only the id and role: the full document includes the password hash.
+    console.log(`User with role '${role}' created successfully: ${user._id}`);
   } catch (error) {
-    console.error("Error creating user:", error);
+    console.error("Error creating user:", error.message);
   } finally {
     mongoose.disconnect();
     console.log("MongoDB Disconnected");

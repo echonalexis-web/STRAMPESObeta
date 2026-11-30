@@ -197,6 +197,11 @@ const formatQualifications = (qualifications) => {
 // — enforced here too so the limit can't be bypassed by calling the API directly.
 const MAX_SKILL_QUALIFICATIONS = 8;
 const { normalizeQualificationList } = require("../utils/qualificationRules");
+
+// Upper bound for bulk status/interview requests: well above any one job's
+// realistic applicant list, low enough that one call can't run a giant $in.
+const MAX_BULK_APPLICATIONS = 500;
+
 const isSkillQualification = (q) => {
   const type = String(q?.type || "").trim().toLowerCase();
   return type === "skill" || type === "other" || !type;
@@ -999,6 +1004,9 @@ exports.bulkScheduleInterview = async (req, res) => {
     if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
       return res.status(400).json({ message: "applicationIds must be a non-empty array" });
     }
+    if (applicationIds.length > MAX_BULK_APPLICATIONS) {
+      return res.status(400).json({ message: `You can update at most ${MAX_BULK_APPLICATIONS} applications at once` });
+    }
 
     const validationError = validateInterviewPayload(req.body);
     if (validationError) {
@@ -1178,6 +1186,9 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
 
     if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
       return res.status(400).json({ message: "applicationIds must be a non-empty array" });
+    }
+    if (applicationIds.length > MAX_BULK_APPLICATIONS) {
+      return res.status(400).json({ message: `You can update at most ${MAX_BULK_APPLICATIONS} applications at once` });
     }
 
     const allowed = ["pending", "under_review", "shortlisted", "approved", "rejected", "hired"];

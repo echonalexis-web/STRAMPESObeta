@@ -346,3 +346,87 @@ describe("the date of birth is locked after it is set", () => {
     expect(JSON.stringify(event)).not.toContain(next);
   });
 });
+
+describe("Terms and Conditions acceptance is recorded at sign-up", () => {
+  const ticket = { getPayload: () => ({ sub: "g-sub-9", email: "terms@example.com", email_verified: true, name: "Terms" }) };
+  const { CURRENT_TERMS_VERSION } = authController;
+
+  const expectAccepted = (args) => {
+    expect(args.acceptedTermsAt).toBeInstanceOf(Date);
+    expect(args.termsVersion).toBe(CURRENT_TERMS_VERSION);
+  };
+
+  test("employer form: acceptTerms stores the version and time; without it nothing is stored", async () => {
+    User.create.mockResolvedValue(createdDoc({ role: "employer" }));
+    const base = { name: "Acme", email: "acme@example.com", password: "Sup3rSecret!", confirmAdult: true };
+
+    await request(buildApp()).post("/register/employer").send({ ...base, acceptTerms: true }).expect(201);
+    expectAccepted(User.create.mock.calls[0][0]);
+
+    await request(buildApp()).post("/register/employer").send(base).expect(201);
+    expect(User.create.mock.calls[1][0]).not.toHaveProperty("acceptedTermsAt");
+  });
+
+  test("jobseeker form: acceptTerms is recorded", async () => {
+    User.create.mockResolvedValue(createdDoc());
+    await request(buildApp()).post("/register").send({ ...payload(born(20)), acceptTerms: true }).expect(201);
+    expectAccepted(User.create.mock.calls[0][0]);
+  });
+
+  test("Google employer sign-up records the acceptance sent with the credential", async () => {
+    mockVerifyIdToken.mockResolvedValue(ticket);
+    User.create.mockResolvedValue(createdDoc({ role: "employer", email: "terms@example.com" }));
+    const res = await request(buildApp())
+      .post("/google")
+      .send({ credential: "cred", intent: "employer", confirmAdult: true, acceptTerms: true });
+    expect(res.status).toBe(200);
+    expectAccepted(User.create.mock.calls[0][0]);
+  });
+
+  test("Google jobseeker: the acceptance survives the date-of-birth step", async () => {
+    mockVerifyIdToken.mockResolvedValue(ticket);
+    const step1 = await request(buildApp()).post("/google").send({ credential: "cred", intent: "jobseeker", acceptTerms: true });
+    expect(step1.status).toBe(202);
+    expect(jwt.verify(step1.body.pendingToken, process.env.JWT_SECRET).acceptTerms).toBe(true);
+
+    User.create.mockResolvedValue(createdDoc({ email: "terms@example.com", name: "Terms" }));
+    const res = await request(buildApp())
+      .post("/google/complete")
+      .send({ pendingToken: step1.body.pendingToken, dateOfBirth: born(17) });
+    expect(res.status).toBe(200);
+    expectAccepted(User.create.mock.calls[0][0]);
+  });
+
+  test("Google sign-in without the dialog (Login page) records nothing", async () => {
+    mockVerifyIdToken.mockResolvedValue(ticket);
+    const step1 = await request(buildApp()).post("/google").send({ credential: "cred", intent: "jobseeker" });
+    expect(jwt.verify(step1.body.pendingToken, process.env.JWT_SECRET)).not.toHaveProperty("acceptTerms");
+
+    User.create.mockResolvedValue(createdDoc({ email: "terms@example.com", name: "Terms" }));
+    await request(buildApp())
+      .post("/google/complete")
+      .send({ pendingToken: step1.body.pendingToken, dateOfBirth: born(20) })
+      .expect(200);
+    expect(User.create.mock.calls[0][0]).not.toHaveProperty("acceptedTermsAt");
+  });
+
+  test("a returning Google user who never accepted gets it recorded; one who did keeps the original", async () => {
+    mockVerifyIdToken.mockResolvedValue(ticket);
+    const existing = createdDoc({ email: "terms@example.com", googleId: "g-sub-9", isEmailVerified: true, acceptedTermsAt: null });
+    User.findOne.mockImplementation((query) =>
+      query && Object.prototype.hasOwnProperty.call(query, "username") ? chain(null) : Promise.resolve(existing)
+    );
+    await request(buildApp()).post("/google").send({ credential: "cred", intent: "jobseeker", acceptTerms: true });
+    expectAccepted(existing);
+    expect(existing.save).toHaveBeenCalled();
+
+    const original = new Date("2026-01-05T00:00:00Z");
+    const already = createdDoc({ email: "terms@example.com", googleId: "g-sub-9", isEmailVerified: true, acceptedTermsAt: original });
+    User.findOne.mockImplementation((query) =>
+      query && Object.prototype.hasOwnProperty.call(query, "username") ? chain(null) : Promise.resolve(already)
+    );
+    await request(buildApp()).post("/google").send({ credential: "cred", intent: "jobseeker", acceptTerms: true });
+    expect(already.acceptedTermsAt).toBe(original);
+    expect(already.save).not.toHaveBeenCalled();
+  });
+});

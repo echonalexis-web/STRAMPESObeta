@@ -1,0 +1,139 @@
+/* Floating language switch. `.fls-*` only, hand-written, mobile-first.
+   Rendered inside .cb-root (chatbot.css), so it inherits the PESO Help
+   launcher's fixed position, safe-area offsets, stacking above the messenger
+   and every "hide while a modal/drawer/cookie banner is open" rule.
+   It is absolutely positioned above the launcher, so the launcher itself is
+   not moved or resized and nothing shifts when it appears.
+   Tokens: the --cb-* variables defined on .cb-root, with brand fallbacks. */
+
+.fls {
+  position: absolute;
+  right: 0;
+  /* 48px launcher height is the parent's height; 12px gap above it. */
+  bottom: calc(100% + 12px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ── Trigger: same family as .cb-launcher ─────────────────────────────── */
+.fls-trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 2px solid var(--cb-gold, #e6b91e);
+  border-radius: 50%;
+  background: var(--cb-green, #07553a);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(16, 39, 31, 0.28);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.fls-trigger:hover {
+  background: var(--cb-green-deep, #043c2a);
+  transform: translateY(-1px);
+}
+.fls-trigger:focus-visible {
+  outline: 3px solid var(--cb-gold, #e6b91e);
+  outline-offset: 2px;
+}
+
+/* Current-language code, bottom-right on the ring. Dark ink on gold: AA. */
+.fls-trigger__badge {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  min-width: 22px;
+  padding: 1px 4px;
+  border: 1.5px solid var(--cb-green, #07553a);
+  border-radius: 999px;
+  background: var(--cb-gold, #e6b91e);
+  color: var(--cb-ink, #10271f);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+/* ── Menu: opens upward, right-aligned to the trigger ─────────────────── */
+.fls-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  min-width: 200px;
+  max-width: calc(100vw - 24px);
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--cb-border, #dfe8e3);
+  border-radius: var(--ds-radius-lg, 16px);
+  background: var(--cb-surface, #ffffff);
+  color: var(--cb-ink, #10271f);
+  box-shadow: 0 18px 48px rgba(16, 39, 31, 0.28);
+  animation: fls-rise 0.14s ease-out;
+}
+
+.fls-menu__title {
+  margin: 4px 8px 6px;
+  color: var(--cb-muted, #5a6c65);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.fls-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fls-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ds-radius-md, 12px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.fls-option:hover {
+  background: var(--cb-cream, #f5f7f3);
+}
+.fls-option:focus-visible {
+  outline: 3px solid var(--cb-focus, #0b704b);
+  outline-offset: -3px;
+}
+.fls-option.is-active {
+  color: var(--cb-green, #07553a);
+}
+.fls-option__check {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  color: var(--cb-green, #07553a);
+}
+
+@keyframes fls-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fls-menu { animation: none; }
+  .fls-trigger { transition: none; }
+  .fls-trigger:hover { transform: none; }
+}

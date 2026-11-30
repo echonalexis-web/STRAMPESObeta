@@ -5,6 +5,7 @@ import { AuthContext } from "../context/AuthContext";
 import { spesAPI } from "../services/api";
 import { translateErrorCode } from "../utils/apiErrors";
 import { requiredSlotsFor } from "../utils/spesSlots";
+import { GRADE_SCALES, TVET_OTHER_OPTION, classifyLevel, gradeCriteriaFor, gradeLabelKey, gradeProblem, scaleLabelKey } from "../utils/spesGrading";
 import { SPES_DOC_LIMITS, bytesToMb, formatFileSize, uploadErrorCode } from "../utils/spesUploadLimits";
 import { useConfirm, useToast } from "./feedback/context";
 import AppModal from "./AppModal";
@@ -32,11 +33,6 @@ const MARINDUQUE_SCHOOL_OPTIONS = Array.from(SCHOOL_LEVEL_BY_NAME.keys()).sort((
 
 const HIGHSCHOOL_GRADE_OPTIONS = ["Grade 9", "Grade 10", "Grade 11", "Grade 12"];
 const COLLEGE_YEAR_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
-
-const GWA_SCALES = {
-  percent: { min: 0, max: 100, step: "0.01" },
-  one_to_five: { min: 1, max: 5, step: "0.01" },
-};
 
 const EMPTY_FORM = {
   applicantType: "student",
@@ -88,10 +84,22 @@ export default function SpesApplyFlow({ isOpen, onClose, posting, guardianRequir
   const addedCount = slots.filter((slot) => files[slot]).length;
   const docsComplete = addedCount === slots.length;
   const schoolLevel = SCHOOL_LEVEL_BY_NAME.get(form.school.trim());
+  // The grade asked for follows the grade or year level picked: a high school
+  // student gives a general average, a college / TVET student a GWA.
+  const gradeLevelKind = classifyLevel(form.gradeLevel);
+  const gradeCriteria = gradeCriteriaFor(gradeLevelKind);
 
   const updateField = (name, value) => {
     setFieldError("");
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => {
+      const next = { ...prev, [name]: value };
+      // A different level means a different grade: start that field over.
+      if (name === "gradeLevel" && classifyLevel(prev.gradeLevel) !== classifyLevel(value)) {
+        next.gwa = "";
+        next.gwaScale = "percent";
+      }
+      return next;
+    });
   };
 
   const handleSchoolChange = (value) => {
@@ -176,9 +184,8 @@ export default function SpesApplyFlow({ isOpen, onClose, posting, guardianRequir
     if (!form.contactNumber.trim()) return "SPES_CONTACT_INVALID";
     if (!isOsy) {
       if (!form.school.trim() || !form.gradeLevel) return "SPES_STUDENT_FIELDS_REQUIRED";
-      const scale = GWA_SCALES[form.gwaScale];
-      const n = Number(form.gwa);
-      if (form.gwa === "" || !Number.isFinite(n) || n < scale.min || n > scale.max) return "SPES_GWA_INVALID";
+      const problem = gradeProblem(form);
+      if (problem) return problem;
     }
     if (guardianRequired && (!form.guardianName.trim() || !form.guardianContact.trim())) return "SPES_GUARDIAN_REQUIRED";
     return "";
@@ -346,30 +353,46 @@ export default function SpesApplyFlow({ isOpen, onClose, posting, guardianRequir
                           {year}
                         </option>
                       ))}
+                      <option value={TVET_OTHER_OPTION}>{t("spes.apply.tvetOther")}</option>
                     </optgroup>
                   ) : null}
                 </select>
               </label>
-              <label className="spes-field">
-                <span className="spes-field__label">{t("spes.apply.gwaScale")}</span>
-                <select value={form.gwaScale} onChange={(e) => updateField("gwaScale", e.target.value)}>
-                  <option value="percent">{t("spes.apply.scalePercent")}</option>
-                  <option value="one_to_five">{t("spes.apply.scaleOneToFive")}</option>
-                </select>
-              </label>
-              <label className="spes-field">
-                <span className="spes-field__label">{t("spes.apply.gwa")}<Req /></span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  aria-required="true"
-                  min={GWA_SCALES[form.gwaScale].min}
-                  max={GWA_SCALES[form.gwaScale].max}
-                  step={GWA_SCALES[form.gwaScale].step}
-                  value={form.gwa}
-                  onChange={(e) => updateField("gwa", e.target.value)}
-                />
-              </label>
+              {!gradeCriteria ? (
+                <p className="spes-note spes-field--wide">{t("spes.apply.gradeAfterLevel")}</p>
+              ) : (
+                <>
+                  {/* Only a college / TVET applicant chooses a scale; high school has one. */}
+                  {gradeCriteria.scales.length > 1 ? (
+                    <label className="spes-field">
+                      <span className="spes-field__label">{t("spes.apply.gwaScale")}</span>
+                      <select value={form.gwaScale} onChange={(e) => updateField("gwaScale", e.target.value)}>
+                        {gradeCriteria.scales.map((scale) => (
+                          <option key={scale} value={scale}>{t(scaleLabelKey(scale))}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    // One scale only (high school): say which, so nobody guesses.
+                    <p className="spes-note spes-field--wide">
+                      {t("spes.apply.gradeScaleUsed", { scale: t(scaleLabelKey(gradeCriteria.defaultScale)) })}
+                    </p>
+                  )}
+                  <label className="spes-field">
+                    <span className="spes-field__label">{t(gradeLabelKey(gradeLevelKind))}<Req /></span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      aria-required="true"
+                      min={GRADE_SCALES[form.gwaScale].min}
+                      max={GRADE_SCALES[form.gwaScale].max}
+                      step={GRADE_SCALES[form.gwaScale].step}
+                      value={form.gwa}
+                      onChange={(e) => updateField("gwa", e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
             </>
           ) : null}
           <label className="spes-field">
@@ -446,13 +469,13 @@ export default function SpesApplyFlow({ isOpen, onClose, posting, guardianRequir
                     <dd>{[form.school, form.gradeLevel].filter(Boolean).join(", ")}</dd>
                   </div>
                 ) : null}
-                {!isOsy && form.gwa !== "" ? (
+                {!isOsy && gradeCriteria && form.gwa !== "" ? (
                   <div>
-                    <dt>{t("spes.apply.gwa")}</dt>
+                    <dt>{t(gradeLabelKey(gradeLevelKind))}</dt>
                     <dd>
                       {form.gwa}
                       <span className="spes-review__aside">
-                        {t(form.gwaScale === "percent" ? "spes.apply.scalePercent" : "spes.apply.scaleOneToFive")}
+                        {t(scaleLabelKey(form.gwaScale))}
                       </span>
                     </dd>
                   </div>

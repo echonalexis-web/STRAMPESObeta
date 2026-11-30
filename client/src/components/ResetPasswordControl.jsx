@@ -6,6 +6,7 @@ import { translateErrorCode } from "../utils/apiErrors";
 import { GOVERNMENT_ID_TYPES } from "../constants/governmentIdTypes";
 import TemporaryPasswordPanel from "./TemporaryPasswordPanel";
 import "../styles/username-signup.css";
+import PasswordField from "./PasswordField";
 
 // PESO staff: reset a jobseeker's password at the counter, only after checking a
 // government ID in person. Needs the staff member's own password, a reason and
@@ -87,10 +88,11 @@ export default function ResetPasswordControl({ userId }) {
 
       <div className="egate__field">
         <label className="egate__label" htmlFor={`reset-pw-${userId}`}>{t("adminReset.staffPasswordLabel")}</label>
-        <input
+        <PasswordField
+          wrapperClassName="egate__pw"
+          toggleClassName="egate__pw-toggle"
           id={`reset-pw-${userId}`}
           className="egate__input"
-          type="password"
           autoComplete="current-password"
           value={staffPassword}
           onChange={(e) => setStaffPassword(e.target.value)}

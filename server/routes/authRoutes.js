@@ -26,6 +26,7 @@ const {
     acceptTerms,
     changePassword,
     setPassword,
+    verifyAddPassword,
     checkUsernameAvailable,
     setUsername,
     requestRecoveryEmail,
@@ -323,6 +324,18 @@ router.post(
 // Add a password to a Google-only account — requires a fresh Google
 // credential (verified server-side against the account's linked googleId),
 // not just the current session. See authController.setPassword.
+// Step 1 of the Settings "Add a password" dialog: a fresh Google credential
+// for the linked account is exchanged for a 5-minute, single-purpose
+// verificationToken that /set-password then requires.
+router.post(
+  "/set-password/verify",
+  protect,
+  sensitiveOperationLimiter(10, 60 * 60 * 1000),
+  sanitizeRequestBody,
+  detectMaliciousPayload,
+  verifyAddPassword
+);
+
 router.post(
   "/set-password",
   protect,

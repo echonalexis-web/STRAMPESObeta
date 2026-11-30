@@ -13,6 +13,9 @@ import applyFlowFil from "./locales/applyFlow.fil.json";
 // Resume & Cover Letter Studio layout (action bar, steps, settings rail, photo, review).
 import studioEn from "./locales/studio.en.json";
 import studioFil from "./locales/studio.fil.json";
+// Sign-in consent, password visibility toggles and Keep me signed in.
+import authConsentEn from "./locales/authConsent.en.json";
+import authConsentFil from "./locales/authConsent.fil.json";
 
 const STORAGE_KEY = "stramPesoLanguage";
 
@@ -40,8 +43,8 @@ const storedLanguage = readStoredLanguage();
 
 i18n.use(initReactI18next).init({
   resources: {
-    en: { translation: deepMerge(deepMerge(deepMerge(en, analyticsEn), applyFlowEn), studioEn) },
-    fil: { translation: deepMerge(deepMerge(deepMerge(fil, analyticsFil), applyFlowFil), studioFil) },
+    en: { translation: deepMerge(deepMerge(deepMerge(deepMerge(en, analyticsEn), applyFlowEn), studioEn), authConsentEn) },
+    fil: { translation: deepMerge(deepMerge(deepMerge(deepMerge(fil, analyticsFil), applyFlowFil), studioFil), authConsentFil) },
   },
   lng: storedLanguage || "en",
   fallbackLng: "en",
@@ -50,12 +53,23 @@ i18n.use(initReactI18next).init({
   },
 });
 
+// <html lang> follows the UI language so screen readers and the browser's
+// hyphenation/spell-check use the right language. Only "en" and "fil" exist.
+const applyDocumentLang = (lng) => {
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = String(lng || "").startsWith("fil") ? "fil" : "en";
+};
+applyDocumentLang(i18n.language);
+
 i18n.on("languageChanged", (lng) => {
+  applyDocumentLang(lng);
   try {
     localStorage.setItem(STORAGE_KEY, lng);
   } catch {
     // storage unavailable — language still switches in-memory for this session
   }
 });
+
+export { STORAGE_KEY as LANGUAGE_STORAGE_KEY };
 
 export default i18n;

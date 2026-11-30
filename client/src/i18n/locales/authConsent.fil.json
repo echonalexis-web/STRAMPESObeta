@@ -1,0 +1,45 @@
+{
+  "passwordField": {
+    "show": "Ipakita ang password",
+    "hide": "Itago ang password"
+  },
+  "termsConsent": {
+    "title": "Mga Tuntunin at Kondisyon",
+    "intro": "Bago gumawa ng account, pakibasa at tanggapin kung paano gumagana ang STRAM PESO.",
+    "points": {
+      "accurate": "Magbigay ng totoong impormasyon tungkol sa iyo o sa iyong negosyo. Bawal ang pekeng account, pekeng trabaho, at paniningil ng bayad sa aplikante.",
+      "respect": "Maging magalang sa mga mensahe at komento. Ang panliligalig, diskriminasyon at spam ay maaaring humantong sa suspensyon.",
+      "data": "Pinoproseso ng PESO Marinduque ang iyong personal na datos ayon sa Data Privacy Act of 2012 (RA 10173) para maitugma ka sa mga trabaho at serbisyo.",
+      "oneAccount": "Isang account lamang bawat tao o negosyo.",
+      "employerAdult": "Para sa employer: kinukumpirma mong ikaw ay 18 taong gulang pataas."
+    },
+    "readFull": "Basahin ang buong <terms>Mga Tuntunin ng Serbisyo</terms> at <privacy>Patakaran sa Privacy</privacy> (bubukas sa bagong tab).",
+    "agree": "Sumasang-ayon ako",
+    "cancel": "Kanselahin",
+    "googleNext": "Salamat. Magpatuloy ngayon gamit ang iyong Google account:",
+    "continueWithGoogle": "Magpatuloy gamit ang Google",
+    "signUpWithGoogle": "Mag-sign up gamit ang Google",
+    "accepted": "Tinanggap mo na ang Mga Tuntunin at Kondisyon."
+  },
+  "settings": {
+    "account": {
+      "security": {
+        "addModal": {
+          "stepOf": "Hakbang {{step}} sa {{total}}",
+          "verifyTitle": "Kumpirmahing ikaw ito",
+          "verifyBody": "Kumpirmahing ikaw ito gamit ang Google account na naka-link dito.",
+          "verifying": "Nagve-verify sa Google…",
+          "verifyFailed": "Hindi namin ma-verify ang iyong Google sign-in. Pakisubukang muli.",
+          "mismatch": "Hindi ito ang Google account na naka-link sa account na ito. Gamitin ang naka-link na Google account at subukang muli.",
+          "retry": "Subukang muli",
+          "expired": "Nag-expire ang iyong verification. Paki-verify muli gamit ang Google.",
+          "passwordTitle": "Itakda ang iyong password",
+          "close": "Isara",
+          "success": "Naidagdag na ang password. Maaari ka nang mag-sign in gamit ang iyong username o email at password."
+        },
+        "save": "Idagdag ang password",
+        "saving": "Idinadagdag…"
+      }
+    }
+  }
+}

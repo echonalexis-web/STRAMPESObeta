@@ -45,6 +45,7 @@ import StaffAccountRecovery from "./pages/StaffAccountRecovery";
 import AccountRecoveryQueue from "./pages/admin/AccountRecoveryQueue";
 import AccountSuspended from "./pages/AccountSuspended";
 import TermsGate from "./components/TermsGate";
+import ScrollManager from "./components/ScrollManager";
 import ResultModalHost from "./components/ResultModalHost";
 import CookieConsentBanner from "./components/CookieConsentBanner";
 import Dashboard from "./pages/Dashboard";
@@ -164,8 +165,12 @@ function ForcedLogoutListener() {
 }
 
 function HomeRoute() {
-  const { user } = useContext(AuthContext);
+  const { user, loading } = useContext(AuthContext);
   const normalizedRole = user?.role === "employee" || user?.role === "resident" ? "jobseeker" : user?.role;
+
+  // Wait for the saved session to be read, so a logged-in user never sees the visitor
+  // page flash before being sent to their own home.
+  if (loading) return null;
 
   if (normalizedRole === "superadmin") {
     return <Navigate to="/superadmin" replace />;
@@ -175,6 +180,17 @@ function HomeRoute() {
     return <Navigate to="/admin" replace />;
   }
 
+  // The same landing pages the login screen sends each role to. (Onboarding and
+  // password-change redirects are handled by those routes' own guards.)
+  if (normalizedRole === "employer") {
+    return <Navigate to="/employer-dashboard" replace />;
+  }
+
+  if (normalizedRole === "jobseeker") {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  // Only a signed-out visitor sees the Home page.
   return <Home />;
 }
 
@@ -186,6 +202,7 @@ function AppRoutes() {
     <SocketProvider userId={userId}>
       <PresenceProvider>
       <BrowserRouter>
+        <ScrollManager />
         <SiteChrome />
         <DashboardTopBar />
         <EmailBanner />
@@ -203,6 +220,7 @@ function AppRoutes() {
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/about" element={<About />} />
+          <Route path="/about/team/:slug" element={<TeamMember />} />
           <Route path="/news" element={<NewsFeed />} />
           <Route path="/news/:id" element={<NewsFeedDetail />} />
           <Route path="/login" element={<Login />} />
@@ -218,7 +236,6 @@ function AppRoutes() {
           <Route path="/confirm-email" element={<ConfirmEmail />} />
           <Route path="/verify-recovery-email" element={<VerifyRecoveryEmail />} />
           <Route path="/account-recovery" element={<AccountRecovery />} />
-          <Route path="/about/team/:slug" element={<TeamMember />} />
           <Route path="/staff-account-recovery" element={<StaffAccountRecovery />} />
           <Route path="/admin/account-recovery" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><AccountRecoveryQueue /></ProtectedRoute>} />
           <Route path="/account-suspended" element={<AccountSuspended />} />

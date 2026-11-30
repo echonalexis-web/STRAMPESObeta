@@ -63,6 +63,8 @@ const canAccessRef = async (ref, user) => {
           jobIds.length
             ? JobApplication.exists({
                 vacancy: { $in: jobIds },
+                // A withdrawn application takes the applicant's consent with it.
+                status: { $ne: "withdrawn" },
                 $or: [{ resume: ref }, { coverLetterFile: ref }],
               })
             : false

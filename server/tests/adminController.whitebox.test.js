@@ -28,7 +28,7 @@ jest.mock("../utils/age", () => ({ ...jest.requireActual("../utils/age"), valida
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 jest.mock("../services/userDeletionService", () => {
   const actual = jest.requireActual("../services/userDeletionService");
-  return { ...actual, softDeleteUser: jest.fn(), restoreUser: jest.fn(), getGraceDays: jest.fn() };
+  return { ...actual, hardDeleteUser: jest.fn(), previewHardDelete: jest.fn(), restoreUser: jest.fn() };
 });
 
 const User = require("../models/User");
@@ -367,9 +367,9 @@ describe("getAllUsers", () => {
     expect(bad.q1.limit).toHaveBeenCalledWith(20);
   });
 
-  test("WB-ADM-27 KNOWN-ISSUE: limit has no upper bound (other list endpoints cap at 50/100/200)", async () => {
+  test("WB-ADM-27 limit is capped at 100 (like the other list endpoints)", async () => {
     const r = await run({ limit: "5000000" });
-    expect(r.q1.limit).toHaveBeenCalledWith(5000000);
+    expect(r.q1.limit).toHaveBeenCalledWith(100);
   });
 
   test("WB-ADM-28 DB failure is a generic 500", async () => {
@@ -858,34 +858,44 @@ describe("user moderation", () => {
     });
   });
 
-  // The old hard delete now lives only in the purge job
-  // (services/userDeletionService.purgeUser, covered in userDeletion.test.js).
-  // The route handlers are a thin layer over softDeleteUser / restoreUser.
-  describe("deleteUser (soft delete)", () => {
+  // Permanent delete: the cascade lives in services/userDeletionService
+  // (covered in userHardDelete.test.js). The route handlers are a thin layer over
+  // hardDeleteUser / previewHardDelete / restoreUser.
+  describe("deleteUser (permanent delete)", () => {
     const run = (body = {}, id = TARGET) => call(c.deleteUser, adminReq({ params: { id }, body }));
     const ok = {
       user: { role: "jobseeker" },
       summary: { role: "jobseeker", applications: 2 },
-      deletedAt: new Date("2026-01-01"),
-      purgeAfter: new Date("2026-01-31"),
-      graceDays: 30,
+      completed: true,
+      counts: { files: 3 },
       reason: "other",
       note: null,
     };
 
     test("WB-ADM-78 delegates to the service with the actor, target, reason and typed confirmation", async () => {
-      userDeletion.softDeleteUser.mockResolvedValue(ok);
-      const r = await run({ reason: "other", note: "x", confirm: "u@x.com" });
-      expect(userDeletion.softDeleteUser).toHaveBeenCalledWith(expect.objectContaining({
-        actorId: ADMIN, targetId: TARGET, reason: "other", note: "x", confirm: "u@x.com",
+      userDeletion.hardDeleteUser.mockResolvedValue(ok);
+      const r = await run({ reason: "other", note: "x", confirm: "u@x.com", acknowledge: true });
+      expect(userDeletion.hardDeleteUser).toHaveBeenCalledWith(expect.objectContaining({
+        actorId: ADMIN, targetId: TARGET, reason: "other", note: "x", confirm: "u@x.com", acknowledge: true,
       }));
       expect(r.status).toBe(200);
-      expect(r.body.purgeAfter).toEqual(ok.purgeAfter);
+      expect(r.body).toMatchObject({ completed: true });
     });
 
-    test("WB-ADM-79 service guard errors keep their status and stable code (self, staff, not deactivated, bad confirmation)", async () => {
-      for (const [status, code] of [[400, "DELETE_SELF"], [403, "DELETE_STAFF"], [409, "NOT_DEACTIVATED"], [400, "CONFIRMATION_MISMATCH"]]) {
-        userDeletion.softDeleteUser.mockRejectedValue(new userDeletion.DeletionError(status, "m", code));
+    test("WB-ADM-78b a delete that could not finish everything is 202 and says it will be completed", async () => {
+      userDeletion.hardDeleteUser.mockResolvedValue({ ...ok, completed: false, status: "partial" });
+      const r = await run({ reason: "other", confirm: "u@x.com", acknowledge: true });
+      expect(r.status).toBe(202);
+      expect(r.body.completed).toBe(false);
+      expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
+        action: "admin.user.hard_deleted",
+        metadata: expect.objectContaining({ completed: false }),
+      }));
+    });
+
+    test("WB-ADM-79 service guard errors keep their status and stable code (self, staff, already deleted, bad confirmation)", async () => {
+      for (const [status, code] of [[400, "DELETE_SELF"], [403, "DELETE_STAFF"], [409, "ALREADY_DELETED"], [400, "CONFIRMATION_MISMATCH"]]) {
+        userDeletion.hardDeleteUser.mockRejectedValue(new userDeletion.DeletionError(status, "m", code));
         const r = await run({ reason: "other", confirm: "x" });
         expect(r.status).toBe(status);
         expect(r.body.code).toBe(code);
@@ -895,34 +905,34 @@ describe("user moderation", () => {
     });
 
     test("WB-ADM-80 success ends the live session and writes a critical audit entry with the affected counts", async () => {
-      userDeletion.softDeleteUser.mockResolvedValue(ok);
-      await run({ reason: "other", confirm: "u@x.com" });
+      userDeletion.hardDeleteUser.mockResolvedValue(ok);
+      await run({ reason: "other", confirm: "u@x.com", acknowledge: true });
       expect(forceLogout).toHaveBeenCalledWith("io", TARGET, expect.objectContaining({ code: "ACCOUNT_DELETED" }));
       expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
-        action: "admin.user.soft_deleted",
+        action: "admin.user.hard_deleted",
         severity: "critical",
         actorRole: "superadmin",
-        metadata: expect.objectContaining({ reason: "other", graceDays: 30, affected: ok.summary }),
+        metadata: expect.objectContaining({ reason: "other", completed: true, affected: ok.summary, counts: ok.counts }),
       }));
     });
 
-    test("WB-ADM-81 the preview route returns the summary and the grace period and writes nothing; DELETE ignores dryRun", async () => {
-      userDeletion.softDeleteUser.mockResolvedValue({ user: { role: "jobseeker", name: "J" }, summary: ok.summary });
-      userDeletion.getGraceDays.mockResolvedValue(45);
+    test("WB-ADM-81 the preview route returns the summary and writes nothing; DELETE never previews", async () => {
+      userDeletion.previewHardDelete.mockResolvedValue({ user: { role: "jobseeker", name: "J" }, summary: ok.summary });
       const r = await call(c.previewDeleteUser, adminReq({ params: { id: TARGET } }));
-      expect(userDeletion.softDeleteUser).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
-      expect(r.body).toMatchObject({ graceDays: 45, summary: ok.summary });
+      expect(userDeletion.previewHardDelete).toHaveBeenCalledWith({ actorId: ADMIN, targetId: TARGET });
+      expect(r.body).toMatchObject({ permanent: true, summary: ok.summary });
+      expect(userDeletion.hardDeleteUser).not.toHaveBeenCalled();
       expect(forceLogout).not.toHaveBeenCalled();
       expect(logAuditEvent).not.toHaveBeenCalled();
-      // a real DELETE never previews, even if the body asks
-      userDeletion.softDeleteUser.mockClear();
-      userDeletion.softDeleteUser.mockResolvedValue(ok);
-      await run({ dryRun: true, reason: "other", confirm: "x" });
-      expect(userDeletion.softDeleteUser).toHaveBeenCalledWith(expect.not.objectContaining({ dryRun: true }));
+      // a real DELETE erases, even if the body asks for a dry run
+      userDeletion.hardDeleteUser.mockResolvedValue(ok);
+      await run({ dryRun: true, reason: "other", confirm: "x", acknowledge: true });
+      expect(userDeletion.hardDeleteUser).toHaveBeenCalledTimes(1);
+      expect(userDeletion.previewHardDelete).toHaveBeenCalledTimes(1);
     });
 
     test("WB-ADM-84 unexpected failure is a generic 500 and no audit event is written", async () => {
-      userDeletion.softDeleteUser.mockRejectedValue(dbError());
+      userDeletion.hardDeleteUser.mockRejectedValue(dbError());
       expect500(await run({ reason: "other", confirm: "x" }), "Failed to delete user");
       expect(logAuditEvent).not.toHaveBeenCalled();
     });

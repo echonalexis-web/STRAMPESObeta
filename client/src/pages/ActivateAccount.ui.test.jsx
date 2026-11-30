@@ -106,15 +106,20 @@ describe("choosing a password", () => {
     expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("5");
   });
 
-  test("the show-password toggle has an accessible name and switches both fields", async () => {
+  // Each field has its own toggle (PasswordField), so revealing one never
+  // reveals the other.
+  test("each password field has its own accessible show/hide toggle", async () => {
     const user = userEvent.setup();
     const { container } = open();
-    const toggle = await screen.findByRole("button", { name: "Show password" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    const toggles = await screen.findAllByRole("button", { name: "Show password" });
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0].getAttribute("aria-pressed")).toBe("false");
     expect(field(container, "password").getAttribute("type")).toBe("password");
-    await user.click(toggle);
+    await user.click(toggles[0]);
     expect(screen.getByRole("button", { name: "Hide password" }).getAttribute("aria-pressed")).toBe("true");
     expect(field(container, "password").getAttribute("type")).toBe("text");
+    expect(field(container, "confirmPassword").getAttribute("type")).toBe("password");
+    await user.click(screen.getAllByRole("button", { name: "Show password" })[0]);
     expect(field(container, "confirmPassword").getAttribute("type")).toBe("text");
   });
 

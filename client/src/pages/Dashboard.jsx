@@ -15,6 +15,7 @@ import "../styles/dashboard.css";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Briefcase, CircleCheck, Clock, FileText, Lightbulb, Newspaper, Search, Star } from "lucide-react";
 import { jobMatchesAnyIndustry } from "../utils/industries";
+import { getToken } from "../utils/authStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const REC_PER_PAGE = 4;
@@ -116,7 +117,7 @@ export default function Dashboard() {
       setApplications(Array.isArray(applicationRes.data) ? applicationRes.data : []);
 
       if (jobRes.data?.preferredIndustries && Array.isArray(jobRes.data.preferredIndustries)) {
-        const token = localStorage.getItem("token");
+        const token = getToken();
         const updatedUser = { ...user, preferredIndustries: jobRes.data.preferredIndustries };
         if (token) {
           login(token, updatedUser);
@@ -447,7 +448,7 @@ export default function Dashboard() {
               {recentJobs.length === 0 ? (
                 <StateBlock kind="empty" title={t("dashboard.noJobsTitle")} description={t("dashboard.noJobsBody")} />
               ) : (
-                <div className="jsd-grid">
+                <div className="jsd-grid jsd-grid--fill">
                   {recentJobs.map((job, index) => (
                     <Reveal key={job._id} index={index + 1} className="jsd-cell">
                       <VacancyCard {...cardProps(job)} />

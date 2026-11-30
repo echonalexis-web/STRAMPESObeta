@@ -23,6 +23,13 @@ import {
 // 9 jobs per page, always (the server also caps what can be asked for).
 const PAGE_SIZE = 9;
 
+// When a page does not fill its last row, the first card spans the leftover columns (3 columns
+// on desktop, 2 on tablet), so the grid has no empty gap. The CSS reads these two values.
+const firstCardSpans = (count) => {
+  const rest3 = count % 3;
+  return { "--pj-span-3": rest3 === 1 ? 3 : rest3 === 2 ? 2 : 1, "--pj-span-2": count % 2 === 1 ? 2 : 1 };
+};
+
 // The signed-out jobs list: every publicly available job, newest first, searchable and
 // filterable, with no account needed. Viewing is open; applying, saving, following and
 // the match percentage ask the visitor to log in and bring them back here afterwards.
@@ -223,7 +230,7 @@ export default function PublicJobs() {
                 }
               />
             ) : (
-              <div className={`jb-list${refreshing ? " is-refreshing" : ""}`} aria-busy={refreshing}>
+              <div className={`jb-list${refreshing ? " is-refreshing" : ""}`} aria-busy={refreshing} style={firstCardSpans(jobs.length)}>
                 {jobs.map((job) => (
                   <div key={job._id} className="jb-cell">
                     <VacancyCard

@@ -4,6 +4,7 @@ import { FaTimes } from "react-icons/fa";
 import { Eye, FileText, Download, Clock, CheckCircle2, AlertTriangle } from "lucide-react";
 import { spesAPI } from "../../services/api";
 import SecureFileLink from "../../components/SecureFileLink";
+import SpesDocumentPreview from "../../components/SpesDocumentPreview";
 import { useTranslation } from "react-i18next";
 import { useToast } from "../../components/feedback/context";
 import { useModalA11y } from "../../hooks/useModalA11y";
@@ -21,6 +22,8 @@ import {
   normalizeSpesStatus,
   scoreError,
 } from "../../utils/spesSlots";
+import { previewKind, viewerState } from "../../utils/spesPreview";
+import { gradeLabelKey, scaleLabelKey } from "../../utils/spesGrading";
 import AdminHeader from "./AdminHeader";
 import "../../styles/admin.css";
 import "../../styles/spes.css";
@@ -41,7 +44,37 @@ const STATUS_FILTER_OPTIONS = [
 
 const TIER_OPTIONS = ["minor15to17", "adult18to30", "adult31plus", "unknown"];
 
-const GWA_SCALE_KEY = { percent: "spes.apply.scalePercent", one_to_five: "spes.apply.scaleOneToFive" };
+// Overall state of an application's required documents, as a chip. Text and a mark,
+// never colour alone.
+function RequirementsChip({ requirements, t }) {
+  if (!requirements) return null;
+  const overall = requirements.overall;
+  const mark = overall === "verified" ? "✓" : overall === "rejected" ? "✕" : overall === "incomplete" ? "!" : "…";
+  return (
+    <span
+      className={`spes-req-chip spes-req-chip--${overall}`}
+      title={t("spes.admin.viewer.counts", { verified: requirements.verified, total: requirements.total })}
+    >
+      <span aria-hidden="true">{mark}</span> {t(`spes.admin.viewer.overall.${overall}`)}
+    </span>
+  );
+}
+
+// The grade line for the applicant's level, with whether it meets the minimum. Only
+// the grade that applies to that level is shown (general average for high school,
+// GWA for college / TVET).
+function gradeSummary(evaluation, t) {
+  if (!evaluation) return { label: t("spes.apply.gwa"), text: "—", note: "" };
+  if (evaluation.problem === "LEVEL_UNKNOWN") return { label: t("spes.apply.gwa"), text: "—", note: t("spes.admin.grade.unknownLevel") };
+  const label = t(gradeLabelKey(evaluation.level));
+  if (evaluation.problem === "GRADE_MISSING") return { label, text: "—", note: t("spes.admin.grade.missing") };
+  if (evaluation.problem) return { label, text: "—", note: t("spes.admin.grade.invalid") };
+  const text = `${evaluation.value} (${t(scaleLabelKey(evaluation.scale))})`;
+  if (evaluation.meetsMinimum === null || evaluation.minimum === null) return { label, text, note: "" };
+  const lower = evaluation.scale === "one_to_five";
+  const key = `spes.admin.grade.${evaluation.meetsMinimum ? "meets" : "below"}${lower ? "Lower" : "Percent"}`;
+  return { label, text, note: t(key, { minimum: evaluation.minimum }), meets: evaluation.meetsMinimum };
+}
 
 const daysSince = (value) => {
   if (!value) return null;
@@ -109,6 +142,7 @@ function SpesReviewDrawer({ app, released, onClose, onSaved }) {
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [docReason, setDocReason] = useState({});
+  const [previewId, setPreviewId] = useState("");
   const [amendOutcome, setAmendOutcome] = useState(app.result?.outcome && app.result.outcome !== "pending" ? app.result.outcome : "accepted");
   const [amendRank, setAmendRank] = useState(app.result?.rank ?? "");
   const [amendReason, setAmendReason] = useState("");
@@ -185,9 +219,7 @@ function SpesReviewDrawer({ app, released, onClose, onSaved }) {
     if (ok) setAmendReason("");
   };
 
-  const gwaText = app.gwa !== null && app.gwa !== undefined && app.gwa !== ""
-    ? `${app.gwa}${app.gwaScale ? ` (${t(GWA_SCALE_KEY[app.gwaScale] || "spes.apply.scalePercent")})` : ""}`
-    : "—";
+  const grade = gradeSummary(app.gradeEvaluation, t);
 
   return (
     <div className="spes-drawer-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -230,8 +262,20 @@ function SpesReviewDrawer({ app, released, onClose, onSaved }) {
                 <>
                   <dt>{t("spes.apply.school")}</dt>
                   <dd>{[app.school, app.gradeLevel].filter(Boolean).join(", ") || "—"}</dd>
-                  <dt>{t("spes.apply.gwa")}</dt>
-                  <dd>{gwaText}</dd>
+                  <dt>{t("spes.admin.grade.levelLabel")}</dt>
+                  <dd>
+                    {app.gradeEvaluation?.level ? t(`spes.admin.grade.level.${app.gradeEvaluation.level}`) : "—"}
+                  </dd>
+                  <dt>{grade.label}</dt>
+                  <dd>
+                    {grade.text}
+                    {grade.note ? (
+                      <span className={`spes-grade-note${grade.meets === false ? " spes-grade-note--below" : ""}`}>
+                        {grade.meets === false ? "⚠ " : grade.meets ? "✓ " : ""}
+                        {grade.note}
+                      </span>
+                    ) : null}
+                  </dd>
                 </>
               ) : null}
               {app.guardianName ? (
@@ -245,31 +289,50 @@ function SpesReviewDrawer({ app, released, onClose, onSaved }) {
 
           <section className="spes-drawer__section">
             <h3>{t("spes.admin.documentsTitle")}</h3>
+            <p className="spes-req-summary">
+              <strong>{t("spes.admin.viewer.overallTitle")}:</strong> <RequirementsChip requirements={app.requirements} t={t} />
+            </p>
             {documents.length === 0 ? (
               <p className="spes-note">{t("spes.admin.noDocuments")}</p>
             ) : (
               <div className="spes-doc-review">
                 {documents.map((doc, i) => {
-                  const state = doc.verification?.state || "pending";
+                  // The stored "needs_replacement" is shown to staff as "rejected".
+                  const state = viewerState(doc);
                   const locked = released || ["withdrawn", "disqualified"].includes(status);
+                  const docName = doc.slot ? t(`spes.docs.slot.${doc.slot}`) : t("spes.docs.untyped");
+                  const previewOpen = previewId === doc._id;
+                  const canPreview = previewKind(doc) !== "other";
                   return (
                     <div className={`spes-doc-review__item spes-doc-review__item--${state}`} key={doc._id || i}>
                       <div className="spes-doc-review__head">
                         <FileText size={18} className="spes-doc-card__icon" aria-hidden="true" />
                         <div className="spes-doc-review__name">
-                          <strong>{doc.slot ? t(`spes.docs.slot.${doc.slot}`) : t("spes.docs.untyped")}</strong>
+                          <strong>{docName}</strong>
                           <span className="admin-muted">{doc.label}</span>
                         </div>
+                        {doc._id ? (
+                          <button
+                            type="button"
+                            className="spes-btn spes-btn--small spes-btn--ghost"
+                            aria-expanded={previewOpen}
+                            aria-label={t(previewOpen ? "spes.admin.viewer.hidePreviewFor" : "spes.admin.viewer.previewFor", { name: docName })}
+                            onClick={() => setPreviewId(previewOpen ? "" : doc._id)}
+                          >
+                            <Eye size={14} aria-hidden="true" /> {t(previewOpen ? "spes.admin.viewer.hidePreview" : canPreview ? "spes.admin.viewer.preview" : "spes.admin.viewer.open")}
+                          </button>
+                        ) : null}
                         <SecureFileLink className="spes-doc-card__link" value={doc.fileUrl}>
-                          <Download size={14} aria-hidden="true" /> {t("spes.docs.view")}
+                          <Download size={14} aria-hidden="true" /> {t("spes.admin.viewer.download")}
                         </SecureFileLink>
                       </div>
+                      {previewOpen ? <SpesDocumentPreview doc={doc} name={docName} /> : null}
                       {/* "Waiting for review" is only true while review can still happen. */}
                       {locked && state === "pending" ? null : (
                         <p className="spes-doc-review__state">
-                          {state === "verified" ? <CheckCircle2 size={14} aria-hidden="true" /> : state === "needs_replacement" ? <AlertTriangle size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}{" "}
-                          {t(`spes.docs.state.${state}`)}
-                          {state === "needs_replacement" && doc.verification?.reason ? ` — ${doc.verification.reason}` : ""}
+                          {state === "verified" ? <CheckCircle2 size={14} aria-hidden="true" /> : state === "rejected" ? <AlertTriangle size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}{" "}
+                          {t(`spes.admin.viewer.state.${state}`)}
+                          {doc.verification?.reason && state !== "pending" ? ` — ${doc.verification.reason}` : ""}
                         </p>
                       )}
                       {!locked && doc._id ? (
@@ -277,16 +340,17 @@ function SpesReviewDrawer({ app, released, onClose, onSaved }) {
                           <input
                             type="text"
                             className="spes-doc-review__reason"
-                            placeholder={t("spes.admin.replaceReasonPlaceholder")}
-                            aria-label={t("spes.admin.replaceReasonLabel")}
+                            placeholder={t("spes.admin.viewer.remarkPlaceholder")}
+                            aria-label={t("spes.admin.viewer.remarkLabel")}
+                            maxLength={500}
                             value={docReason[doc._id] || ""}
                             onChange={(e) => setDocReason((prev) => ({ ...prev, [doc._id]: e.target.value }))}
                           />
                           <button type="button" className="spes-btn spes-btn--small" disabled={busy === `doc-${doc._id}` || state === "verified"} onClick={() => verifyDoc(doc, "verified")}>
                             {t("spes.admin.verify")}
                           </button>
-                          <button type="button" className="spes-btn spes-btn--small spes-btn--ghost" disabled={busy === `doc-${doc._id}`} onClick={() => verifyDoc(doc, "needs_replacement")}>
-                            {t("spes.admin.needsReplacement")}
+                          <button type="button" className="spes-btn spes-btn--small spes-btn--ghost" disabled={busy === `doc-${doc._id}` || state === "rejected"} onClick={() => verifyDoc(doc, "needs_replacement")}>
+                            {t("spes.admin.viewer.reject")}
                           </button>
                         </div>
                       ) : null}
@@ -455,6 +519,7 @@ function QueueRow({ app, t, formatDate, onReview }) {
       </td>
       <td className="spes-queue__status">
         <span className={`spes-chip spes-chip--${status}`}>{t(`spes.status.${status}`)}</span>
+        <RequirementsChip requirements={app.requirements} t={t} />
       </td>
       <td className="spes-queue__action">
         <button type="button" className="spes-queue__review" aria-label={t("spes.monitoring.reviewAria", { name: label.text })} onClick={() => onReview(app)}>

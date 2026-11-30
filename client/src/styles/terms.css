@@ -135,3 +135,119 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Terms and Conditions consent dialog (TermsConsentModal) */
+.terms-readfull {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: #37483a;
+  line-height: 1.5;
+}
+
+.terms-readfull a {
+  color: #2e7d32;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.terms-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.terms-actions .terms-accept {
+  flex: 1;
+}
+
+.terms-cancel {
+  flex: 1;
+  width: 100%;
+  background: #ffffff;
+  color: #37483a;
+  border: 1px solid #cfd8d1;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.terms-cancel:hover {
+  background: #f4f7f5;
+}
+
+.terms-accept:focus-visible,
+.terms-cancel:focus-visible,
+.terms-readfull a:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+.terms-next {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.terms-accepted {
+  margin: 0;
+  font-size: 13px;
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.terms-google-next {
+  margin: 0;
+  font-size: 13px;
+  color: #37483a;
+}
+
+.terms-next .google-signin {
+  margin-top: 0;
+}
+
+/* Our own "Sign up with Google" button that opens the dialog first
+   (GoogleTermsButton). Styled like Google's outline button. */
+.google-terms-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.google-terms-trigger:hover {
+  background: #f8faff;
+  border-color: #c6dafc;
+}
+
+.google-terms-trigger:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+.google-terms-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.google-terms-trigger__logo {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .terms-actions {
+    flex-direction: column-reverse;
+  }
+}

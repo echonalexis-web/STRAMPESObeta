@@ -210,6 +210,14 @@ const getGoogleClient = () => {
 // prompted to re-accept.
 const CURRENT_TERMS_VERSION = "2026-01";
 
+// Fields recording that the user agreed to the Terms and Conditions while
+// creating the account (the consent dialog on the register pages and before
+// the Google popup). Only an explicit true counts; anything else records
+// nothing and TermsGate asks again after onboarding.
+const acceptsTerms = (value) => value === true || ["true", "1", "on"].includes(String(value ?? "").toLowerCase());
+const termsAcceptanceFields = (value) =>
+  acceptsTerms(value) ? { acceptedTermsAt: new Date(), termsVersion: CURRENT_TERMS_VERSION } : {};
+
 // Helper to update or create role profile
 const upsertProfile = async (userId, role, data) => {
   let Model = role === "jobseeker" ? JobseekerProfile : EmployerProfile;
@@ -314,6 +322,7 @@ exports.register = async (req, res) => {
     let user;
     try {
       user = await User.create({
+        ...termsAcceptanceFields(req.body.acceptTerms),
         name: composedName || name,
         surname: surname || null,
         firstName: firstName || null,
@@ -435,6 +444,7 @@ exports.registerEmployer = async (req, res) => {
     let user;
     try {
       user = await User.create({
+        ...termsAcceptanceFields(req.body.acceptTerms),
         name,
         email,
         password: hashed,
@@ -735,6 +745,81 @@ exports.changePassword = async (req, res) => {
 // password for a local account: a 30-day JWT that leaked or was left
 // signed-in on a shared device must not, by itself, be enough to plant a
 // password-based backdoor into the account.
+// ---------- Add a password: fresh Google verification ----------
+// Proof that the account owner just re-authenticated with the Google account
+// linked here. Step 1 of the "Add a password" dialog trades a fresh Google ID
+// token for a short-lived, single-purpose token (5 minutes, bound to this
+// user and their current tokenVersion). Step 2 sends it with the password.
+// The token is never logged and grants nothing else: verifyToken() refuses it
+// as a session (no `id` claim), and setPassword() checks its purpose.
+const ADD_PASSWORD_PURPOSE = "add_password";
+const ADD_PASSWORD_TTL_SECONDS = 5 * 60;
+const ADD_PASSWORD_EXPIRED = {
+  code: "ADD_PASSWORD_VERIFICATION_EXPIRED",
+  message: "Your Google verification expired. Please verify again.",
+};
+
+// Verifies a Google ID token belongs to the Google account linked to `user`.
+// Returns null when it does, or { status, body } to send back.
+const checkLinkedGoogleCredential = async (user, credential) => {
+  let payload;
+  try {
+    const ticket = await getGoogleClient().verifyIdToken({
+      idToken: credential,
+      audience: googleClientId(),
+    });
+    payload = ticket.getPayload();
+  } catch {
+    return { status: 401, body: { message: "Could not verify your Google sign-in. Please try again." } };
+  }
+  // Must be a fresh assertion for the SAME Google account already linked
+  // here — not merely "signed in with some Google account".
+  if (!payload || String(payload.sub) !== String(user.googleId)) {
+    return { status: 401, body: { code: "GOOGLE_ACCOUNT_MISMATCH", message: "That Google account doesn't match this account." } };
+  }
+  return null;
+};
+
+// Shared preconditions: the account exists, has no password yet, and is linked to Google.
+const addPasswordPrecheck = (user) => {
+  if (!user) return { status: 404, body: { message: "User not found" } };
+  if (user.password) {
+    return { status: 400, body: { message: "This account already has a password. Use Change Password instead." } };
+  }
+  if (!user.googleId) return { status: 400, body: { message: "This account isn't linked to Google." } };
+  return null;
+};
+
+exports.verifyAddPassword = async (req, res) => {
+  try {
+    if (!googleClientId()) {
+      return res.status(503).json({ message: "Google sign-in is not configured on this server." });
+    }
+    const credential = String(req.body.credential || "").trim();
+    if (!credential) return res.status(400).json({ message: "Missing Google credential." });
+
+    const user = await User.findById(req.user._id || req.user.id);
+    const blocked = addPasswordPrecheck(user);
+    if (blocked) return res.status(blocked.status).json(blocked.body);
+
+    const mismatch = await checkLinkedGoogleCredential(user, credential);
+    if (mismatch) return res.status(mismatch.status).json(mismatch.body);
+
+    const verificationToken = jwt.sign(
+      { purpose: ADD_PASSWORD_PURPOSE, sub: String(user._id), tv: user.tokenVersion || 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: ADD_PASSWORD_TTL_SECONDS }
+    );
+    return res.json({ verificationToken, expiresIn: ADD_PASSWORD_TTL_SECONDS });
+  } catch (error) {
+    return sendError(res, error, "Could not verify your Google sign-in");
+  }
+};
+
+// Accepts either proof of a fresh Google sign-in:
+//   verificationToken  from POST /auth/set-password/verify (the Settings dialog)
+//   credential         a fresh Google ID token sent directly (older clients)
+// Without one of them nothing is changed.
 exports.setPassword = async (req, res) => {
   try {
     if (!googleClientId()) {
@@ -743,41 +828,39 @@ exports.setPassword = async (req, res) => {
 
     const userId = req.user._id || req.user.id;
     const credential = String(req.body.credential || "").trim();
+    const verificationToken = String(req.body.verificationToken || "").trim();
     const newPassword = String(req.body.newPassword || "");
 
-    if (!credential) return res.status(400).json({ message: "Missing Google credential." });
+    if (!credential && !verificationToken) {
+      return res.status(400).json({ message: "Missing Google credential." });
+    }
     if (newPassword.length < 8) {
       return res.status(400).json({ message: "Your new password must be at least 8 characters." });
     }
 
     const user = await User.findById(userId);
-    if (!user) return res.status(404).json({ message: "User not found" });
-
-    if (user.password) {
-      return res.status(400).json({
-        message: "This account already has a password. Use Change Password instead.",
-      });
-    }
+    const blocked = addPasswordPrecheck(user);
+    if (blocked && blocked.status === 404) return res.status(404).json(blocked.body);
+    if (user.password) return res.status(400).json(blocked.body);
     if (rejectWeakPassword(res, user, newPassword)) return;
-    if (!user.googleId) {
-      return res.status(400).json({ message: "This account isn't linked to Google." });
-    }
+    if (blocked) return res.status(blocked.status).json(blocked.body);
 
-    let payload;
-    try {
-      const ticket = await getGoogleClient().verifyIdToken({
-        idToken: credential,
-        audience: googleClientId(),
-      });
-      payload = ticket.getPayload();
-    } catch {
-      return res.status(401).json({ message: "Could not verify your Google sign-in. Please try again." });
-    }
-
-    // Must be a fresh assertion for the SAME Google account already linked
-    // here — not merely "signed in with some Google account".
-    if (!payload || String(payload.sub) !== String(user.googleId)) {
-      return res.status(401).json({ message: "That Google account doesn't match this account." });
+    if (verificationToken) {
+      let proof;
+      try {
+        proof = jwt.verify(verificationToken, process.env.JWT_SECRET);
+      } catch {
+        proof = null;
+      }
+      const valid =
+        proof &&
+        proof.purpose === ADD_PASSWORD_PURPOSE &&
+        String(proof.sub) === String(user._id) &&
+        (proof.tv || 0) === (user.tokenVersion || 0);
+      if (!valid) return res.status(401).json(ADD_PASSWORD_EXPIRED);
+    } else {
+      const mismatch = await checkLinkedGoogleCredential(user, credential);
+      if (mismatch) return res.status(mismatch.status).json(mismatch.body);
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
@@ -1590,7 +1673,14 @@ exports.googleAuth = async (req, res) => {
             message: "You must confirm that you are 18 years old or older.",
           });
         }
-        user = await createGoogleAccount(req, { email, googleId, displayName, signupRole, dob: null });
+        user = await createGoogleAccount(req, {
+          email,
+          googleId,
+          displayName,
+          signupRole,
+          dob: null,
+          acceptTerms: req.body.acceptTerms,
+        });
         isNewUser = true;
       } else {
         // First-time jobseeker: nothing is created until a date of birth passes
@@ -1598,7 +1688,14 @@ exports.googleAuth = async (req, res) => {
         // signed token (no DOB, no stored state) that /auth/google/complete
         // exchanges for the account.
         const pendingToken = jwt.sign(
-          { purpose: GOOGLE_PENDING_PURPOSE, email, googleId, name: displayName },
+          {
+            purpose: GOOGLE_PENDING_PURPOSE,
+            email,
+            googleId,
+            name: displayName,
+            // Carried to /auth/google/complete, which creates the account.
+            ...(acceptsTerms(req.body.acceptTerms) ? { acceptTerms: true } : {}),
+          },
           process.env.JWT_SECRET,
           { expiresIn: GOOGLE_PENDING_TTL }
         );
@@ -1621,6 +1718,12 @@ exports.googleAuth = async (req, res) => {
       if (user.isEmailVerified !== true && normalizeEmail(user.email) === email) {
         user.isEmailVerified = true;
         user.emailVerifiedAt = new Date();
+        needsSave = true;
+      }
+      // Agreed in the consent dialog on a register page but never recorded
+      // (e.g. an older account): record it now so TermsGate does not ask again.
+      if (!user.acceptedTermsAt && acceptsTerms(req.body.acceptTerms)) {
+        Object.assign(user, termsAcceptanceFields(true));
         needsSave = true;
       }
       if (needsSave) await user.save({ validateModifiedOnly: true });
@@ -1687,8 +1790,9 @@ async function purgeUnverifiedStub(req, user) {
 
 // Creates the account for a first-time Google sign-in and drops the user
 // into onboarding. `dob` is the validated date (jobseekers) or null (employers).
-async function createGoogleAccount(req, { email, googleId, displayName, signupRole, dob }) {
+async function createGoogleAccount(req, { email, googleId, displayName, signupRole, dob, acceptTerms }) {
   const user = await User.create({
+    ...termsAcceptanceFields(acceptTerms),
     name: displayName,
     email,
     googleId,
@@ -1864,6 +1968,7 @@ exports.googleComplete = async (req, res) => {
       displayName: pending.name,
       signupRole: "jobseeker",
       dob: dob.date,
+      acceptTerms: pending.acceptTerms === true,
     });
     return finishGoogleLogin(req, res, user, true);
   } catch (error) {

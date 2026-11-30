@@ -5,7 +5,7 @@ jest.mock("../models/SystemSettings", () => ({ getSingleton: jest.fn() }));
 jest.mock("../services/auditService", () => ({ logAuditEvent: jest.fn().mockResolvedValue() }));
 jest.mock("../services/userDeletionService", () => {
   const actual = jest.requireActual("../services/userDeletionService");
-  return { ...actual, softDeleteUser: jest.fn(), restoreUser: jest.fn(), getGraceDays: jest.fn() };
+  return { ...actual, hardDeleteUser: jest.fn(), previewHardDelete: jest.fn(), restoreUser: jest.fn() };
 });
 
 // Budgets are built when the router loads, so this must be set before the require below.
@@ -37,15 +37,14 @@ beforeEach(() => {
   jest.clearAllMocks();
   process.env.JWT_SECRET = "local-test-secret";
   process.env.DISABLE_RATE_LIMITS = "true";
-  svc.softDeleteUser.mockResolvedValue({
-    user: { role: "jobseeker" }, summary: {}, deletedAt: new Date(), purgeAfter: new Date(), graceDays: 30, reason: "other", note: null,
+  svc.hardDeleteUser.mockResolvedValue({
+    user: { role: "jobseeker" }, summary: {}, completed: true, counts: {}, reason: "other", note: null,
   });
   svc.restoreUser.mockResolvedValue({ user: {} });
-  svc.getGraceDays.mockResolvedValue(30);
 });
 
 const calls = [
-  ["DELETE", `/users/${TARGET}`, { reason: "other", confirm: "x" }],
+  ["DELETE", `/users/${TARGET}`, { reason: "other", confirm: "x", acknowledge: true }],
   ["POST", `/users/${TARGET}/restore`, {}],
   ["GET", `/users/${TARGET}/delete-preview`, undefined],
 ];
@@ -55,11 +54,11 @@ const send = (prefix, [method, path, body], token) => {
   return body ? r.send(body) : r;
 };
 
-describe.each(["/api/admin", "/api/v1/admin"])("%s soft delete routes", (prefix) => {
+describe.each(["/api/admin", "/api/v1/admin"])("%s hard delete routes", (prefix) => {
   test.each(calls)("%s %s rejects a request with no token", async (...call) => {
     const res = await send(prefix, call, null);
     expect([401, 403]).toContain(res.status);
-    expect(svc.softDeleteUser).not.toHaveBeenCalled();
+    expect(svc.hardDeleteUser).not.toHaveBeenCalled();
     expect(svc.restoreUser).not.toHaveBeenCalled();
   });
 
@@ -68,7 +67,7 @@ describe.each(["/api/admin", "/api/v1/admin"])("%s soft delete routes", (prefix)
       const res = await send(prefix, call, as(role));
       expect(res.status).toBe(403);
     }
-    expect(svc.softDeleteUser).not.toHaveBeenCalled();
+    expect(svc.hardDeleteUser).not.toHaveBeenCalled();
     expect(svc.restoreUser).not.toHaveBeenCalled();
   });
 
@@ -76,7 +75,7 @@ describe.each(["/api/admin", "/api/v1/admin"])("%s soft delete routes", (prefix)
     const del = await send(prefix, calls[0], as("superadmin"));
     expect(del.status).toBe(200);
     expect(del.body).not.toHaveProperty("user");
-    expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "admin.user.soft_deleted" }));
+    expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "admin.user.hard_deleted" }));
 
     const restore = await send(prefix, calls[1], as("superadmin"));
     expect(restore.status).toBe(200);
@@ -84,10 +83,11 @@ describe.each(["/api/admin", "/api/v1/admin"])("%s soft delete routes", (prefix)
   });
 
   test("the preview is read only and returns no personal fields beyond the confirmation target", async () => {
-    svc.softDeleteUser.mockResolvedValue({ user: { role: "jobseeker", name: "Juan", username: "juan.dc", email: null, password: "x" }, summary: { applications: 1 } });
+    svc.previewHardDelete.mockResolvedValue({ user: { role: "jobseeker", name: "Juan", username: "juan.dc", email: null, password: "x" }, summary: { applications: 1 } });
     const res = await send(prefix, calls[2], as("superadmin"));
     expect(res.status).toBe(200);
-    expect(svc.softDeleteUser).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true }));
+    expect(svc.previewHardDelete).toHaveBeenCalled();
+    expect(svc.hardDeleteUser).not.toHaveBeenCalled();
     expect(JSON.stringify(res.body)).not.toMatch(/password/);
     expect(logAuditEvent).not.toHaveBeenCalled();
   });

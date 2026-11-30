@@ -1,10 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useScrollTopOnChange } from "../hooks/useScrollTopOnChange";
+import CountryFlag from "../components/CountryFlag";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI, jobseekerDocumentAPI, verificationAPI } from "../services/api";
 import "../styles/profile.css";
-import { FaUser, FaEnvelope, FaPhone, FaBriefcase, FaBuilding, FaMapMarkerAlt, FaCalendarAlt, FaUserGraduate, FaFileAlt, FaIdCard, FaTimes, FaPlus, FaSave, FaArrowLeft, FaEye, FaEyeSlash, FaMagic } from "react-icons/fa";
+import { FaUser, FaEnvelope, FaPhone, FaBriefcase, FaBuilding, FaMapMarkerAlt, FaCalendarAlt, FaUserGraduate, FaFileAlt, FaIdCard, FaTimes, FaPlus, FaSave, FaArrowLeft, FaMagic } from "react-icons/fa";
 import LocationSelect from "../components/LocationSelect";
 import LocationAutosuggest from "../components/LocationAutosuggest";
 import Autosuggest from "../components/Autosuggest";
@@ -50,6 +52,8 @@ import {
   CLASSIFICATION_TYPE_OPTIONS,
   CLASSIFICATION_SUBTYPE_OPTIONS,
 } from "../constants/employerClassification";
+import { getToken, setToken as storeToken } from "../utils/authStorage";
+import PasswordField from "../components/PasswordField";
 
 const COUNTRY_OPTIONS = countriesData.countries || [];
 
@@ -511,6 +515,9 @@ export default function EditProfile() {
     const newVal = typeof updater === 'function' ? updater(prev.activeTab) : updater;
     return { ...prev, activeTab: newVal };
   });
+  // The form scrolls inside .editprofile-panel, not the window: each tab opens at its top.
+  const panelRef = useRef(null);
+  useScrollTopOnChange(panelRef, activeTab);
 
   // Deep-link support: a link from elsewhere in the app (e.g. the "Why this
   // match?" breakdown on a job's detail page, §A.3) can open this page
@@ -562,9 +569,6 @@ export default function EditProfile() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [skillInput, setSkillInput] = useState("");
   const [occupationInput, setOccupationInput] = useState("");
   const [localLocationInput, setLocalLocationInput] = useState("");
@@ -648,7 +652,7 @@ export default function EditProfile() {
         setExistingBusinessPermit(merged.businessPermitUrl || "");
         setExistingRegistrationDoc(merged.registrationDocUrl || "");
 
-        login(localStorage.getItem("token"), merged);
+        login(getToken(), merged);
       } catch {
         // Fallback to user context if API fails
         if (user) {
@@ -922,7 +926,7 @@ export default function EditProfile() {
       // A staff password change revokes every earlier token, including this
       // one; the server sends a fresh token so this session stays signed in.
       if (response?.token) {
-        localStorage.setItem("token", response.token);
+        storeToken(response.token);
         setToken(response.token);
       }
       setSupportingDocumentFile(null);
@@ -958,7 +962,7 @@ export default function EditProfile() {
       setNewPassword("");
       setConfirmPassword("");
       setDocumentClearFlags({ resume: false, validId: false, businessPermit: false, registrationDoc: false });
-      login(localStorage.getItem("token"), response.user);
+      login(getToken(), response.user);
       setProfileCompleteness(response.profileCompleteness || null);
 
       // Update form with fresh server response to keep fields populated
@@ -1005,7 +1009,7 @@ export default function EditProfile() {
       setVerifyMsg(successMessage);
       toast.success(successMessage);
       // Re-hydrate so the new "pending" status shows immediately.
-      await login(localStorage.getItem("token"), { ...user, verificationStatus: "pending" });
+      await login(getToken(), { ...user, verificationStatus: "pending" });
     } catch (err) {
       const message = err.response?.data?.message || "Failed to submit for review.";
       setVerifyMsg(message);
@@ -1152,7 +1156,7 @@ export default function EditProfile() {
         ) : null}
       </aside>
 
-      <div className="editprofile-panel">
+      <div className="editprofile-panel" ref={panelRef}>
         {/* Own <form> inside, so it stays outside the profile form (no nested forms).
             Shown on the first section only, where the sign-in email belongs. */}
         {activeTab === "profile" ? <EmailChangeCard currentEmail={user?.email || formData.email} /> : null}
@@ -1264,31 +1268,16 @@ export default function EditProfile() {
                   <h3 className="profile-section-title">🔒 Change Password</h3>
                   <div className="profile-field">
                     <label htmlFor="currentPassword">Current Password</label>
-                    <div className="password-input-wrapper">
-                      <input id="currentPassword" type={showCurrentPassword ? "text" : "password"} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Enter current password" />
-                      <button type="button" className="password-toggle-btn" onClick={() => setShowCurrentPassword(!showCurrentPassword)} aria-label={showCurrentPassword ? "Hide password" : "Show password"}>
-                        {showCurrentPassword ? <FaEyeSlash /> : <FaEye />}
-                      </button>
-                    </div>
+                    <PasswordField wrapperClassName="password-input-wrapper" toggleClassName="password-toggle-btn" id="currentPassword" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Enter current password" autoComplete="current-password" />
                   </div>
                   <div className="profile-field-grid">
                     <div className="profile-field">
                       <label htmlFor="newPassword">New Password</label>
-                      <div className="password-input-wrapper">
-                        <input id="newPassword" type={showNewPassword ? "text" : "password"} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 8 characters" />
-                        <button type="button" className="password-toggle-btn" onClick={() => setShowNewPassword(!showNewPassword)} aria-label={showNewPassword ? "Hide password" : "Show password"}>
-                          {showNewPassword ? <FaEyeSlash /> : <FaEye />}
-                        </button>
-                      </div>
+                      <PasswordField wrapperClassName="password-input-wrapper" toggleClassName="password-toggle-btn" id="newPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" />
                     </div>
                     <div className="profile-field">
                       <label htmlFor="confirmPassword">Confirm Password</label>
-                      <div className="password-input-wrapper">
-                        <input id="confirmPassword" type={showConfirmPassword ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
-                        <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPassword(!showConfirmPassword)} aria-label={showConfirmPassword ? "Hide password" : "Show password"}>
-                          {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
-                        </button>
-                      </div>
+                      <PasswordField wrapperClassName="password-input-wrapper" toggleClassName="password-toggle-btn" id="confirmPassword" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" autoComplete="new-password" />
                     </div>
                   </div>
                 </div>
@@ -1632,7 +1621,7 @@ export default function EditProfile() {
                   </datalist>
                   <div className="skills-tags-wrap">
                     {formData.preferredWorkLocationOverseas.map((loc) => (
-                      <span key={loc} className="skill-tag">{loc}
+                      <span key={loc} className="skill-tag"><CountryFlag country={loc} />{loc}
                         <button type="button" onClick={() => removeFromCappedList("preferredWorkLocationOverseas", loc)} aria-label={`Remove ${loc}`} className="skill-tag-remove"><FaTimes /></button>
                       </span>
                     ))}

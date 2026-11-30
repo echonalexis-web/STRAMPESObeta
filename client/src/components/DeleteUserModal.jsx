@@ -6,10 +6,10 @@ import { adminAPI } from "../services/api";
 import { DELETE_REASONS, canConfirmDelete, confirmationTarget } from "../utils/userStatus";
 import "../styles/user-management.css";
 
-// Two-step, guarded delete for a deactivated employer or jobseeker. The server
-// re-checks everything (role, deactivated, typed confirmation, reason); this
-// only keeps the destructive button locked until the admin has typed the
-// account's username or email and chosen a reason. Focus opens on the close
+// Guarded permanent delete of an employer or jobseeker. The server re-checks
+// everything (role, typed confirmation, reason, acknowledgement); this only
+// keeps the destructive button locked until the admin has chosen a reason,
+// typed the account's username or email and ticked the acknowledgement. Focus opens on the close
 // button (first focusable in AppModal), never on the destructive button.
 export default function DeleteUserModal({ user, onClose, onDeleted }) {
   const { t } = useTranslation();
@@ -18,6 +18,7 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -42,9 +43,8 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
   }, [user._id]);
 
   const target = confirmationTarget(user);
-  const canDelete = canConfirmDelete({ user, reason, typed }) && !submitting;
+  const canDelete = canConfirmDelete({ user, reason, typed }) && acknowledged && !submitting;
   const summary = preview.data?.summary;
-  const graceDays = preview.data?.graceDays ?? 30;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -52,7 +52,7 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
     setSubmitting(true);
     setError("");
     try {
-      const { data } = await adminAPI.deleteUser(user._id, { reason, note: note.trim(), confirm: typed.trim() });
+      const { data } = await adminAPI.deleteUser(user._id, { reason, note: note.trim(), confirm: typed.trim(), acknowledge: true });
       onDeleted(user, data);
     } catch (err) {
       setError(err.response?.data?.message || t("superadmin.users.delete.error"));
@@ -82,7 +82,7 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
           <h4 id={`${uid}-effects`}>{t("superadmin.users.delete.effectsHeading")}</h4>
           <ul>
             <li>{t("superadmin.users.delete.effectLogin")}</li>
-            <li>{t("superadmin.users.delete.effectGrace", { days: graceDays })}</li>
+            <li>{t("superadmin.users.delete.effectErased")}</li>
             <li>{t("superadmin.users.delete.effectKept")}</li>
             {preview.state === "loading" && <li>{t("superadmin.users.delete.previewLoading")}</li>}
             {preview.state === "error" && <li>{t("superadmin.users.delete.previewError")}</li>}
@@ -98,6 +98,8 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
                     })
                   : t("superadmin.users.delete.summaryJobseeker", {
                       applications: summary.applications,
+                      documents: summary.documents ?? 0,
+                      spes: summary.spesApplications ?? 0,
                       inProgress: summary.applicationsInProgress,
                       hires: summary.hires,
                     })}
@@ -148,6 +150,16 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
           />
           <small id={`${uid}-confirm-hint`}>{t("superadmin.users.delete.confirmHint")}</small>
         </div>
+
+        <label className="um-delete__ack" htmlFor={`${uid}-ack`}>
+          <input
+            id={`${uid}-ack`}
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(e) => setAcknowledged(e.target.checked)}
+          />
+          <span>{t("superadmin.users.delete.acknowledge")}</span>
+        </label>
 
         {error && <p className="um-delete__error" role="alert">{error}</p>}
 

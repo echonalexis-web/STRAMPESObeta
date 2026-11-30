@@ -43,11 +43,9 @@ export default function Home() {
     const target = hash === "available-jobs" ? jobsRef.current : null;
     if (target) {
       window.requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
-      return;
     }
-    if (location.pathname === "/" && !location.hash) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    // Scrolling to the top on a fresh visit (and restoring the position on
+    // Back) is ScrollManager's job; a second scroll here used to undo Back.
   }, [location.hash, location.pathname]);
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import { GOVERNMENT_ID_TYPES } from "../../constants/governmentIdTypes";
 import AdminHeader from "./AdminHeader";
 import "../../styles/admin.css";
 import "../../styles/idOcr.css";
+import PasswordField from "../../components/PasswordField";
 
 // One labelled fact (label above its value); renders nothing when there is no value.
 const Fact = ({ label, children }) => (children ? <div className="recovery-queue__fact"><dt>{label}</dt><dd>{children}</dd></div> : null);
@@ -171,7 +172,7 @@ export default function AccountRecoveryQueue() {
         </p>
         {recovery.delivery.status === "failed" && !recovery.redeemedAt && <>
           <p>{t("staffRecovery.delivery.failedHint")}</p>
-          <label>{t("staffRecovery.currentPassword")}<input autoComplete="current-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label htmlFor="recovery-resend-password">{t("staffRecovery.currentPassword")}<PasswordField id="recovery-resend-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           <button type="button" disabled={resending || !password} onClick={resend}>{resending ? t("staffRecovery.delivery.resending") : t("staffRecovery.delivery.resend")}</button>
         </>}
       </div>}
@@ -180,7 +181,7 @@ export default function AccountRecoveryQueue() {
         <label className="recovery-queue__field recovery-queue__field--reason">{t("staffRecovery.reason")}<textarea maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         <div className="recovery-queue__side">
           {phoneContact && <label className="recovery-queue__field">{t("staffRecovery.idTypeShown")}<select value={idType} onChange={(e) => setIdType(e.target.value)}><option value="">{t("staffRecovery.chooseIdType")}</option>{GOVERNMENT_ID_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>}
-          <label className="recovery-queue__field">{t("staffRecovery.currentPassword")}<input autoComplete="current-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label className="recovery-queue__field" htmlFor="recovery-decision-password">{t("staffRecovery.currentPassword")}<PasswordField id="recovery-decision-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           <label className="recovery-queue__check"><input type="checkbox" checked={matched} onChange={(e) => setMatched(e.target.checked)} /><span>{t(phoneContact ? "staffRecovery.idChecked" : "staffRecovery.identityMatched")}</span></label>
         </div>
         <div className="recovery-queue__actions">

@@ -270,10 +270,10 @@ describe("getVerificationQueue", () => {
     expect(qy.limit).toHaveBeenCalledWith(20);
   });
 
-  test("WB-VER-25 KNOWN-ISSUE: `limit` has no upper bound", async () => {
+  test("WB-VER-25 `limit` is capped at 100", async () => {
     const qy = wire();
     await run({ limit: "999999" });
-    expect(qy.limit).toHaveBeenCalledWith(999999);
+    expect(qy.limit).toHaveBeenCalledWith(100);
   });
 
   test("WB-VER-26 DB failure is a generic 500", async () => {

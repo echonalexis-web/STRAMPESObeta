@@ -74,6 +74,13 @@
       "prefLabel": "Setting ng PESO Help button"
     }
   },
+  "languageSwitch": {
+    "title": "Wika / Language",
+    "trigger": "Palitan ang wika",
+    "triggerCurrent": "Palitan ang wika (kasalukuyan: {{name}})",
+    "english": "English",
+    "filipino": "Filipino"
+  },
   "common": {
     "appName": "STRAM PESO",
     "logout": "Mag-logout",
@@ -474,7 +481,7 @@
       "appealWindowLabel": "Palugit sa pag-apela",
       "appealWindowSuffix": "araw para mag-apela sa suspensyon",
       "deletedGraceLabel": "Palugit sa pagbalik ng binurang account",
-      "deletedGraceSuffix": "araw (7 hanggang 365) bago permanenteng mabura ang personal na datos",
+      "deletedGraceSuffix": "araw (7 hanggang 365) bago permanenteng mabura ang account na binura sa lumang patakaran",
       "requireVerification": "Kailanganin ang beripikasyon ng employer bago mag-post",
       "requireVerificationHint": "Dapat ma-verify ng opisina ng PESO ang employer bago mabuhay ang isang bakante.",
       "inviteExpiryLabel": "Tagal ng bisa ng link ng imbitasyon sa staff",
@@ -1473,14 +1480,14 @@
       },
       "delete": {
         "title": "Burahin si {{name}}?",
-        "intro": "Naka-deactivate ang account na ito. Dalawang hakbang ang pagbura: itinatago at isinasara ito ngayon, at permanenteng buburahin ang personal na datos pagkatapos ng palugit.",
+        "intro": "Permanenteng buburahin ang account at lahat ng pag-aari nito. Hindi na ito maibabalik.",
         "effectsHeading": "Ano ang mangyayari",
         "effectLogin": "Hindi na sila makakapag-sign in, at magtatapos ngayon ang lahat ng bukas na session.",
-        "effectGrace": "Maibabalik mo ang account sa loob ng {{days}} araw. Pagkatapos nito, permanenteng buburahin ang kanilang profile, dokumento, file, contact details at mga mensahe.",
-        "effectKept": "Mananatili ang mga aplikasyon, hire at bilang sa report, at ipapakitang “Deleted user”. Mananatiling hindi nakalista ang mga job posting ng employer.",
-        "summaryJobseeker": "{{applications}} aplikasyon, {{inProgress}} ang nagpapatuloy pa, {{hires}} hire.",
+        "effectErased": "Buburahin ngayon ang kanilang profile, dokumento, file, contact details, mensahe at ang mismong account. Buburahin din ang mga job posting ng employer at lahat ng aplikasyong natanggap nito.",
+        "effectKept": "Ang audit trail (sino ang nagbura ng ano, at kailan) at ang mga moderation report lamang ang mananatili.",
+        "summaryJobseeker": "{{applications}} aplikasyon ({{inProgress}} ang nagpapatuloy, {{hires}} hire), {{documents}} dokumento, {{spes}} aplikasyon sa SPES.",
         "summaryEmployer": "{{postings}} posting ({{open}} bukas), {{received}} aplikasyong natanggap, {{inProgress}} ang nagpapatuloy, {{hires}} hire.",
-        "inProgressWarning": "May mga nagpapatuloy na gawain ang account na ito. Hihinto ang mga ito ngayon, at walang buburahin hangga’t hindi natatapos ang palugit.",
+        "inProgressWarning": "May mga nagpapatuloy na gawain ang account na ito. Matatapos ang mga ito ngayon at buburahin kasama ng account.",
         "previewLoading": "Sinusuri kung ano ang maaapektuhan…",
         "previewError": "Hindi ma-load ang buod. Maaari ka pa ring magpatuloy, pero hindi ipapakita ang mga bilang.",
         "reasonLabel": "Dahilan",
@@ -1498,9 +1505,11 @@
         "confirmLabel": "I-type ang {{target}} para kumpirmahin",
         "confirmHint": "I-type nang eksakto ang username o email ng account.",
         "cancel": "Kanselahin",
-        "confirm": "Burahin ang account",
+        "acknowledge": "Naiintindihan kong hindi na ito maibabalik.",
+        "confirm": "Burahin nang permanente",
         "deleting": "Binubura…",
-        "success": "Binura si {{name}}. Maibabalik ito sa loob ng {{days}} araw.",
+        "success": "Permanenteng binura si {{name}}.",
+        "successPending": "Binura at itinago si {{name}}. May data pang tinatanggal at awtomatikong tatapusin ito.",
         "error": "Hindi nabura ang account na ito."
       },
       "restore": {
@@ -2087,7 +2096,9 @@
       "PROFILE_VIEW_RATE_LIMITED": "Masyadong maraming pagtingin sa profile. Dahan-dahan lang.",
       "INVITE_INVALID": "Hindi valid ang activation link na ito. Hilingin sa iyong superadmin na magpadala ng bago.",
       "PASSWORD_MISMATCH": "Hindi magkapareho ang dalawang password.",
-      "EMAIL_EXISTS": "May account na gamit ang email na iyon."
+      "EMAIL_EXISTS": "May account na gamit ang email na iyon.",
+      "SPES_LEVEL_INVALID": "Piliin ang iyong grade level (Grade 9 hanggang 12) o year level (1st hanggang 5th year).",
+      "SPES_GENERAL_AVERAGE_INVALID": "Maglagay ng wastong general average mula 0 hanggang 100."
     }
   },
   "spes": {
@@ -2318,7 +2329,11 @@
       "missing": "Kulang",
       "addMissing": "Magdagdag ng dokumento",
       "replaceNote": "Maaari mong palitan ang mga dokumento mamaya kung hihilingin ng staff.",
-      "footerHelper": "Suriin ang iyong mga detalye at file bago magsumite."
+      "footerHelper": "Suriin ang iyong mga detalye at file bago magsumite.",
+      "generalAverage": "General average",
+      "gradeAfterLevel": "Piliin muna ang iyong grade o year level sa itaas para mailagay ang iyong mga grado.",
+      "tvetOther": "TVET / Ibang programa (hindi binibilang sa taon)",
+      "gradeScaleUsed": "Sukatan ng grado na ginagamit: {{scale}}."
     },
     "admin": {
       "pageTitle": "Mga Aplikasyon sa SPES",
@@ -2424,7 +2439,51 @@
         "notYetOpen": "Hindi pa bukas",
         "resultsReleased": "Na-release na ang mga resulta"
       },
-      "excludedNote": "{{status}} ang aplikasyong ito. Wala nang kailangang i-score o pagpasyahan."
+      "excludedNote": "{{status}} ang aplikasyong ito. Wala nang kailangang i-score o pagpasyahan.",
+      "grade": {
+        "levelLabel": "Antas ng edukasyon",
+        "level": {
+          "highschool": "High school",
+          "college": "College / TVET"
+        },
+        "meetsPercent": "Abot sa karaniwang pasadong marka na {{minimum}}",
+        "belowPercent": "Mas mababa sa karaniwang pasadong marka na {{minimum}}, para sa pagsusuri ng staff",
+        "meetsLower": "Abot sa karaniwang pasadong marka na {{minimum}} o mas mababa",
+        "belowLower": "Higit sa karaniwang pasadong marka na {{minimum}}, para sa pagsusuri ng staff",
+        "unknownLevel": "Hindi kilala ang grade o year level",
+        "missing": "Walang naitalang grado",
+        "invalid": "Hindi wasto ang naitalang grado"
+      },
+      "viewer": {
+        "overallTitle": "Mga requirement",
+        "counts": "{{verified}} sa {{total}} ang na-verify",
+        "overall": {
+          "verified": "Na-verify lahat",
+          "rejected": "May tinanggihang dokumento",
+          "pending": "Naghihintay ng review",
+          "incomplete": "Kulang pa"
+        },
+        "state": {
+          "pending": "Naghihintay ng review",
+          "verified": "Na-verify",
+          "rejected": "Tinanggihan"
+        },
+        "preview": "I-preview",
+        "open": "Buksan",
+        "hidePreview": "Itago ang preview",
+        "previewFor": "I-preview ang {{name}}",
+        "hidePreviewFor": "Itago ang preview ng {{name}}",
+        "download": "I-download",
+        "loading": "Nilo-load ang file…",
+        "unavailable": "Hindi namin na-load ang file na ito.",
+        "retry": "Subukan muli",
+        "noPreview": "Hindi mapi-preview dito ang ganitong uri ng file. I-download ito para suriin.",
+        "imageAlt": "Preview ng {{name}}",
+        "frameTitle": "Preview ng {{name}}",
+        "reject": "Tanggihan",
+        "remarkLabel": "Puna tungkol sa dokumentong ito",
+        "remarkPlaceholder": "Puna (opsyonal; kailangan kapag tatanggihan)"
+      }
     },
     "monitoring": {
       "title": "Pagsubaybay sa SPES",
@@ -2678,6 +2737,7 @@
     "dismiss": "Isara"
   },
   "login": {
+    "keepSignedIn": "Panatilihin akong naka-sign in",
     "rememberUsername": "Tandaan ang username ko sa device na ito",
     "clearRemembered": "Hindi ikaw? Burahin",
     "forgotUsername": "Nakalimutan ang username?",
@@ -3257,7 +3317,9 @@
     "funFact": "Nakakatuwang katotohanan",
     "readMore": "Basahin pa",
     "showLess": "Ipakita nang mas kaunti",
-    "seeProject": "Tingnan ang proyekto: {{title}}",
+    "seeProject": "Tingnan ang proyekto: {{title}}",
+    "visitSite": "Bisitahin ang site",
+    "viewPost": "Tingnan ang post",
     "viewCredential": "Tingnan ang kredensyal",
     "expires": "Mag-e-expire sa {{date}}",
     "expired": "Nag-expire na",

@@ -74,6 +74,13 @@
       "prefLabel": "PESO Help button setting"
     }
   },
+  "languageSwitch": {
+    "title": "Language / Wika",
+    "trigger": "Change language",
+    "triggerCurrent": "Change language (current: {{name}})",
+    "english": "English",
+    "filipino": "Filipino"
+  },
   "common": {
     "appName": "STRAM PESO",
     "logout": "Logout",
@@ -474,7 +481,7 @@
       "appealWindowLabel": "Appeal window",
       "appealWindowSuffix": "days to appeal a suspension",
       "deletedGraceLabel": "Restore window for deleted accounts",
-      "deletedGraceSuffix": "days (7 to 365) before personal data is permanently removed",
+      "deletedGraceSuffix": "days (7 to 365) before an account deleted under the old rule is permanently removed",
       "requireVerification": "Require employer verification before posting",
       "requireVerificationHint": "Employers must be verified by the PESO office before a vacancy goes live.",
       "inviteExpiryLabel": "Staff invitation link lifetime",
@@ -1473,14 +1480,14 @@
       },
       "delete": {
         "title": "Delete {{name}}?",
-        "intro": "This account is deactivated. Deleting it is a two-step process: it is hidden and locked now, and its personal data is removed for good after a grace period.",
+        "intro": "This permanently deletes the account and everything it owns. It cannot be undone.",
         "effectsHeading": "What will happen",
         "effectLogin": "They can no longer sign in, and every open session ends now.",
-        "effectGrace": "You can restore the account for {{days}} days. After that, their profile, documents, files, contact details and messages are permanently removed.",
-        "effectKept": "Applications, hires and report counts are kept and shown as “Deleted user”. Employer postings stay unlisted.",
-        "summaryJobseeker": "{{applications}} application(s), {{inProgress}} still in progress, {{hires}} hire(s).",
+        "effectErased": "Their profile, documents, files, contact details, messages and the account itself are erased now. An employer's job postings and every application they received are erased too.",
+        "effectKept": "Only the audit trail (who deleted what, and when) and moderation reports are kept.",
+        "summaryJobseeker": "{{applications}} application(s) ({{inProgress}} in progress, {{hires}} hire(s)), {{documents}} document(s), {{spes}} SPES application(s).",
         "summaryEmployer": "{{postings}} posting(s) ({{open}} open), {{received}} application(s) received, {{inProgress}} in progress, {{hires}} hire(s).",
-        "inProgressWarning": "This account has work in progress. It stops now, and nothing is erased until the grace period ends.",
+        "inProgressWarning": "This account has work in progress. It ends now and is erased with the account.",
         "previewLoading": "Checking what this affects…",
         "previewError": "Could not load the summary. You can still continue, but the counts are not shown.",
         "reasonLabel": "Reason",
@@ -1498,9 +1505,11 @@
         "confirmLabel": "Type {{target}} to confirm",
         "confirmHint": "Type the account’s username or email exactly.",
         "cancel": "Cancel",
-        "confirm": "Delete account",
+        "acknowledge": "I understand this cannot be undone.",
+        "confirm": "Delete permanently",
         "deleting": "Deleting…",
-        "success": "{{name}} was deleted. It can be restored for {{days}} days.",
+        "success": "{{name}} was deleted permanently.",
+        "successPending": "{{name}} was deleted and hidden. Some data is still being removed and will be finished automatically.",
         "error": "Could not delete this account."
       },
       "restore": {
@@ -2087,7 +2096,9 @@
       "PROFILE_VIEW_RATE_LIMITED": "Too many profile views. Please slow down.",
       "INVITE_INVALID": "This activation link is not valid. Ask your superadmin to send you a new one.",
       "PASSWORD_MISMATCH": "The two passwords do not match.",
-      "EMAIL_EXISTS": "An account with that email already exists."
+      "EMAIL_EXISTS": "An account with that email already exists.",
+      "SPES_LEVEL_INVALID": "Choose your grade level (Grade 9 to 12) or year level (1st to 5th year).",
+      "SPES_GENERAL_AVERAGE_INVALID": "Enter a valid general average from 0 to 100."
     }
   },
   "spes": {
@@ -2318,7 +2329,11 @@
       "missing": "Missing",
       "addMissing": "Add document",
       "replaceNote": "You can replace documents later if staff ask.",
-      "footerHelper": "Check your details and files before submitting."
+      "footerHelper": "Check your details and files before submitting.",
+      "generalAverage": "General average",
+      "gradeAfterLevel": "Choose your grade or year level above to enter your grades.",
+      "tvetOther": "TVET / Other program (not counted in years)",
+      "gradeScaleUsed": "Grading scale used: {{scale}}."
     },
     "admin": {
       "pageTitle": "SPES Applications",
@@ -2424,7 +2439,51 @@
         "notYetOpen": "Not open yet",
         "resultsReleased": "Results have been released"
       },
-      "excludedNote": "This application is {{status}}. There is nothing left to score or decide."
+      "excludedNote": "This application is {{status}}. There is nothing left to score or decide.",
+      "grade": {
+        "levelLabel": "Education level",
+        "level": {
+          "highschool": "High school",
+          "college": "College / TVET"
+        },
+        "meetsPercent": "Meets the usual passing mark of {{minimum}}",
+        "belowPercent": "Below the usual passing mark of {{minimum}}, for staff review",
+        "meetsLower": "Meets the usual passing mark of {{minimum}} or lower",
+        "belowLower": "Above the usual passing mark of {{minimum}}, for staff review",
+        "unknownLevel": "Grade or year level not recognized",
+        "missing": "No grade on record",
+        "invalid": "The grade on record is not valid"
+      },
+      "viewer": {
+        "overallTitle": "Requirements",
+        "counts": "{{verified}} of {{total}} verified",
+        "overall": {
+          "verified": "All verified",
+          "rejected": "Has rejected document",
+          "pending": "Waiting for review",
+          "incomplete": "Incomplete"
+        },
+        "state": {
+          "pending": "Waiting for review",
+          "verified": "Verified",
+          "rejected": "Rejected"
+        },
+        "preview": "Preview",
+        "open": "Open",
+        "hidePreview": "Hide preview",
+        "previewFor": "Preview {{name}}",
+        "hidePreviewFor": "Hide preview of {{name}}",
+        "download": "Download",
+        "loading": "Loading file…",
+        "unavailable": "We couldn't load this file.",
+        "retry": "Try again",
+        "noPreview": "This file type can't be previewed here. Download it to check it.",
+        "imageAlt": "Preview of {{name}}",
+        "frameTitle": "Preview of {{name}}",
+        "reject": "Reject",
+        "remarkLabel": "Remark about this document",
+        "remarkPlaceholder": "Remark (optional; required to reject)"
+      }
     },
     "monitoring": {
       "title": "SPES Monitoring",
@@ -2678,6 +2737,7 @@
     "dismiss": "Dismiss"
   },
   "login": {
+    "keepSignedIn": "Keep me signed in",
     "rememberUsername": "Remember my username on this device",
     "clearRemembered": "Not you? Clear",
     "forgotUsername": "Forgot username?",
@@ -3257,7 +3317,9 @@
     "funFact": "Fun fact",
     "readMore": "Read more",
     "showLess": "Show less",
-    "seeProject": "See the project: {{title}}",
+    "seeProject": "See the project: {{title}}",
+    "visitSite": "Visit site",
+    "viewPost": "View post",
     "viewCredential": "View credential",
     "expires": "Expires {{date}}",
     "expired": "Expired",

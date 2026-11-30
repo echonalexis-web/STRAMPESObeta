@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState, useEffect, useRef } from "react";
+import { useScrollTopOnChange } from "../../hooks/useScrollTopOnChange";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AuthContext } from "../../context/AuthContext";
@@ -36,6 +37,7 @@ import { getStepErrors, reachability, firstIncompleteStep, earlierStepNeedingAtt
 import { WORK_EXPERIENCE_OPTIONS, EMPLOYMENT_STATUS_OPTIONS, EMPLOYMENT_STATUS_NOT_APPLICABLE, optionLabel } from "../../constants/profileOptions";
 import { UNEMPLOYMENT_REASON_OPTIONS } from "../../constants/unemploymentReasons";
 import { WORK_HISTORY_STATUS_OPTIONS } from "../../constants/workHistoryStatus";
+import { getToken } from "../../utils/authStorage";
 
 const RELIGIONS = [
   "Roman Catholic", "Islam", "Iglesia ni Cristo", "Evangelical", "Aglipayan (Philippine Independent Church)",
@@ -356,6 +358,11 @@ export default function JobSeekerOnboarding() {
     const newVal = typeof updater === 'function' ? updater(currentState.step) : updater;
     return { ...currentState, step: newVal };
   });
+
+  // The form scrolls inside .onboarding-scroll, not the window: start every
+  // step at its top.
+  const scrollRef = useRef(null);
+  useScrollTopOnChange(scrollRef, step);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -702,7 +709,7 @@ export default function JobSeekerOnboarding() {
         }
       }
 
-      const token = localStorage.getItem("token");
+      const token = getToken();
       if (token && response.user) login(token, response.user);
       // Clear persisted state on success
       clearPersistedState();
@@ -819,7 +826,7 @@ export default function JobSeekerOnboarding() {
           )}
         </header>
 
-        <div className="onboarding-scroll">
+        <div className="onboarding-scroll" ref={scrollRef}>
           <div className="onboarding-canvas">
       {attentionStep ? (
         <div className="onboarding-attention" role="status">

@@ -108,3 +108,6 @@ backups/
 
 # Local planning notes
 STRAM_PESO_REPORTS_PLAN.md
+
+# API and stress testing folder (local only: collection, JMeter plans, results)
+/tests/

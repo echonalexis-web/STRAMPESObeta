@@ -311,6 +311,15 @@ exports.getJobById = async (req, res) => {
       return res.status(404).json({ message: "Job not found" });
     }
 
+    // Drafts were never published; archived postings stay readable only to
+    // someone who applied (My Applications links back to them).
+    if (!viewerIsPrivileged && req.user.role !== "superadmin") {
+      const hidden =
+        job.status === "draft" ||
+        (job.archived && !(await JobApplication.exists({ applicant: req.user.id, vacancy: job._id })));
+      if (hidden) return res.status(404).json({ message: "Job not found" });
+    }
+
     // Attach employer profile
     const jobObj = job.toObject();
     if (jobObj.employer) {

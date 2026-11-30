@@ -19,7 +19,9 @@ import "../styles/modal-shell.css";
 //  - only the top-most open modal reacts to Escape/Tab;
 //  - `has-modal-open` is toggled on <body> so CSS can react without :has().
 const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
+// iframe: Google's sign-in button is a cross-origin iframe; without it in the
+// list, Tab would skip it (TermsConsentModal reveals it after "I agree").
 
 let lockCount = 0;
 let savedOverflow = "";

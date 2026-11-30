@@ -1,4 +1,5 @@
-import { useContext, useMemo, useState, useEffect } from "react";
+import { useContext, useMemo, useState, useEffect, useRef } from "react";
+import { useScrollTopOnChange } from "../../hooks/useScrollTopOnChange";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import PhoneInput from "../../components/PhoneInput";
@@ -21,6 +22,7 @@ import {
   CLASSIFICATION_TYPE_OPTIONS,
   CLASSIFICATION_SUBTYPE_OPTIONS,
 } from "../../constants/employerClassification";
+import { getToken } from "../../utils/authStorage";
 
 const STEP_LABELS = ["Company Information", "Contact Details", "Review & Submit", "Attach Profile Picture"];
 
@@ -108,6 +110,11 @@ export default function EmployerOnboarding() {
     const newVal = typeof updater === 'function' ? updater(prev.step) : updater;
     return { ...prev, step: newVal };
   });
+
+  // The form scrolls inside .onboarding-scroll, not the window: start every
+  // step at its top.
+  const scrollRef = useRef(null);
+  useScrollTopOnChange(scrollRef, step);
 
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -240,7 +247,7 @@ export default function EmployerOnboarding() {
         }
       }
 
-      const token = localStorage.getItem("token");
+      const token = getToken();
       if (token && data.user) login(token, data.user);
       // Advance to the optional profile-photo step instead of leaving now.
       setFinished(true);
@@ -318,7 +325,7 @@ export default function EmployerOnboarding() {
           </div>
         </header>
 
-        <div className="onboarding-scroll">
+        <div className="onboarding-scroll" ref={scrollRef}>
           <div className="onboarding-canvas">
           {submitError && <div className="onboarding-error" role="alert">{submitError}</div>}
 
