@@ -58,6 +58,7 @@ import EditProfile from "./pages/EditProfile";
 import ResumeStudio from "./pages/ResumeStudio";
 import Settings from "./pages/Settings";
 import PesoHelpPage from "./pages/PesoHelpPage";
+import UserManual from "./pages/UserManual";
 import Onboarding from "./pages/Onboarding";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import Reports from "./pages/admin/Reports";
@@ -225,6 +226,7 @@ function AppRoutes() {
           <Route path="/news/:id" element={<NewsFeedDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/terms" element={<LegalCenter />} />
+          <Route path="/user-manual" element={<UserManual />} />
           <Route path="/privacy" element={<LegalCenter />} />
           <Route path="/cookies" element={<LegalCenter />} />
           <Route path="/register" element={<Register />} />
@@ -261,6 +263,7 @@ function AppRoutes() {
           <Route path="/profile/resume" element={<ProtectedRoute requiredRole="jobseeker"><ResumeStudio /></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
           <Route path="/settings/peso-help" element={<ProtectedRoute requiredRole={["jobseeker", "employer"]}><PesoHelpPage /></ProtectedRoute>} />
+          <Route path="/settings/user-manual" element={<ProtectedRoute><UserManual embedded /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute requiredRole="jobseeker"><Dashboard /></ProtectedRoute>} />
           <Route path="/applications" element={<ProtectedRoute requiredRole="jobseeker"><JobVacancyAgeGate><YourApplications /></JobVacancyAgeGate></ProtectedRoute>} />
           <Route path="/spes" element={<Navigate to="/spes/postings" replace />} />

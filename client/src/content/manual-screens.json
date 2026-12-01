@@ -1,0 +1,430 @@
+{
+  "_readme": "Maps User Manual section ids to screenshots. Drop each file into client/public/manual/ (WebP, phone 390x844, desktop 1440x900). A missing file shows a placeholder. Sizes below are the exact capture sizes.",
+  "sizes": {
+    "phone": {
+      "width": 390,
+      "height": 844
+    },
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "hero": {
+    "desktop": {
+      "file": "home-desktop.webp",
+      "path": "/",
+      "alt": "STRAM-PESO home page with the Trabaho Mandin banner, on a computer"
+    },
+    "phone": {
+      "file": "login-phone.webp",
+      "path": "/login",
+      "alt": "STRAM-PESO sign-in page, on a phone"
+    }
+  },
+  "sections": {
+    "13-create-a-job-seeker-account": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "register-phone.webp",
+          "path": "/register",
+          "alt": "Create a job seeker account: the STRAM-PESO page at /register, on a phone"
+        }
+      ]
+    },
+    "14-save-your-backup-codes": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "backup-codes-phone.webp",
+          "path": "/dashboard",
+          "alt": "Save your backup codes: the STRAM-PESO page at /dashboard, on a phone",
+          "note": "Shown right after sign-up"
+        }
+      ]
+    },
+    "15-confirm-your-email": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "confirm-email-phone.webp",
+          "path": "/verify-email",
+          "alt": "Confirm your email: the STRAM-PESO page at /verify-email, on a phone"
+        }
+      ]
+    },
+    "16-sign-in": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "login-phone.webp",
+          "path": "/login",
+          "alt": "Sign in: the STRAM-PESO page at /login, on a phone"
+        },
+        {
+          "device": "desktop",
+          "file": "login-desktop.webp",
+          "path": "/login",
+          "alt": "Sign in: the STRAM-PESO page at /login, on a computer"
+        }
+      ]
+    },
+    "17-forgot-your-password-or-username": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "forgot-password-phone.webp",
+          "path": "/forgot-password",
+          "alt": "Forgot your password or username: the STRAM-PESO page at /forgot-password, on a phone"
+        }
+      ]
+    },
+    "19-suspended-banned-or-deactivated-accounts": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "account-suspended-phone.webp",
+          "path": "/account-suspended",
+          "alt": "Suspended, banned or deactivated accounts: the STRAM-PESO page at /account-suspended, on a phone"
+        }
+      ]
+    },
+    "31-complete-your-profile-onboarding": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "onboarding-phone.webp",
+          "path": "/onboarding",
+          "alt": "Complete your profile (onboarding): the STRAM-PESO page at /onboarding, on a phone"
+        }
+      ]
+    },
+    "32-your-dashboard": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "jobseeker-dashboard-desktop.webp",
+          "path": "/dashboard",
+          "alt": "Your dashboard: the STRAM-PESO page at /dashboard, on a computer"
+        }
+      ]
+    },
+    "33-your-profile": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "profile-desktop.webp",
+          "path": "/profile",
+          "alt": "Your profile: the STRAM-PESO page at /profile, on a computer"
+        }
+      ]
+    },
+    "34-resume-studio": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "resume-studio-desktop.webp",
+          "path": "/profile/resume",
+          "alt": "Resume Studio: the STRAM-PESO page at /profile/resume, on a computer"
+        }
+      ]
+    },
+    "35-browse-and-search-jobs": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "jobs-desktop.webp",
+          "path": "/jobs",
+          "alt": "Browse and search jobs: the STRAM-PESO page at /jobs, on a computer"
+        },
+        {
+          "device": "phone",
+          "file": "jobs-phone.webp",
+          "path": "/jobs",
+          "alt": "Browse and search jobs: the STRAM-PESO page at /jobs, on a phone"
+        }
+      ]
+    },
+    "36-apply-to-a-job": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "apply-desktop.webp",
+          "path": "/jobs/:id/apply",
+          "alt": "Apply to a job: the STRAM-PESO page at /jobs/:id/apply, on a computer"
+        }
+      ]
+    },
+    "37-track-your-applications": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "applications-desktop.webp",
+          "path": "/applications",
+          "alt": "Track your applications: the STRAM-PESO page at /applications, on a computer"
+        }
+      ]
+    },
+    "38-spes-special-program-for-employment-of-students": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "spes-postings-desktop.webp",
+          "path": "/spes/postings",
+          "alt": "SPES (Special Program for Employment of Students): the STRAM-PESO page at /spes/postings, on a computer"
+        }
+      ]
+    },
+    "41-register-as-an-employer": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "register-employer-phone.webp",
+          "path": "/register-employer",
+          "alt": "Register as an employer: the STRAM-PESO page at /register-employer, on a phone"
+        }
+      ]
+    },
+    "42-complete-the-employer-onboarding": {
+      "screens": [
+        {
+          "device": "phone",
+          "file": "employer-onboarding-phone.webp",
+          "path": "/onboarding",
+          "alt": "Complete the employer onboarding: the STRAM-PESO page at /onboarding, on a phone"
+        }
+      ]
+    },
+    "43-get-verified-by-peso": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "employer-verification-desktop.webp",
+          "path": "/employer",
+          "alt": "Get verified by PESO: the STRAM-PESO page at /employer, on a computer"
+        }
+      ]
+    },
+    "44-employer-dashboard": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "employer-dashboard-desktop.webp",
+          "path": "/employer",
+          "alt": "Employer Dashboard: the STRAM-PESO page at /employer, on a computer"
+        }
+      ]
+    },
+    "45-post-a-job": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "post-job-desktop.webp",
+          "path": "/post-job",
+          "alt": "Post a job: the STRAM-PESO page at /post-job, on a computer"
+        }
+      ]
+    },
+    "46-manage-your-jobs": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "manage-jobs-desktop.webp",
+          "path": "/employer",
+          "alt": "Manage your jobs: the STRAM-PESO page at /employer, on a computer"
+        }
+      ]
+    },
+    "47-review-applicants": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "review-applicants-desktop.webp",
+          "path": "/employer",
+          "alt": "Review applicants: the STRAM-PESO page at /employer, on a computer"
+        }
+      ]
+    },
+    "51-admin-dashboard": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-dashboard-desktop.webp",
+          "path": "/admin",
+          "alt": "Admin Dashboard: the STRAM-PESO page at /admin, on a computer"
+        }
+      ]
+    },
+    "52-reports-statistics": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-reports-desktop.webp",
+          "path": "/admin/reports",
+          "alt": "Reports & Statistics: the STRAM-PESO page at /admin/reports, on a computer"
+        }
+      ]
+    },
+    "53-employer-verification": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-verification-desktop.webp",
+          "path": "/admin/verification",
+          "alt": "Employer Verification: the STRAM-PESO page at /admin/verification, on a computer"
+        }
+      ]
+    },
+    "54-job-monitoring": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-job-monitoring-desktop.webp",
+          "path": "/admin/job-monitoring",
+          "alt": "Job Monitoring: the STRAM-PESO page at /admin/job-monitoring, on a computer"
+        }
+      ]
+    },
+    "55-spes-applications": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-spes-monitoring-desktop.webp",
+          "path": "/admin/spes/monitoring",
+          "alt": "SPES Applications: the STRAM-PESO page at /admin/spes/monitoring, on a computer"
+        }
+      ]
+    },
+    "56-news-management": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-news-desktop.webp",
+          "path": "/admin/news",
+          "alt": "News Management: the STRAM-PESO page at /admin/news, on a computer"
+        }
+      ]
+    },
+    "57-reports-appeals-moderation": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-moderation-desktop.webp",
+          "path": "/admin/users/moderation",
+          "alt": "Reports & Appeals (moderation): the STRAM-PESO page at /admin/users/moderation, on a computer"
+        }
+      ]
+    },
+    "58-find-account-and-user-profiles": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-find-account-desktop.webp",
+          "path": "/admin/find-account",
+          "alt": "Find Account and user profiles: the STRAM-PESO page at /admin/find-account, on a computer"
+        }
+      ]
+    },
+    "59-account-recovery-queue": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "admin-account-recovery-desktop.webp",
+          "path": "/admin/account-recovery",
+          "alt": "Account Recovery queue: the STRAM-PESO page at /admin/account-recovery, on a computer"
+        }
+      ]
+    },
+    "61-console-functions": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "superadmin-console-desktop.webp",
+          "path": "/superadmin",
+          "alt": "Console functions: the STRAM-PESO page at /superadmin, on a computer"
+        }
+      ]
+    },
+    "62-managed-admin-accounts": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "superadmin-admin-accounts-desktop.webp",
+          "path": "/superadmin/admin-accounts",
+          "alt": "Managed Admin Accounts: the STRAM-PESO page at /superadmin/admin-accounts, on a computer"
+        }
+      ]
+    },
+    "63-user-management": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "superadmin-user-management-desktop.webp",
+          "path": "/admin/users",
+          "alt": "User Management: the STRAM-PESO page at /admin/users, on a computer"
+        }
+      ]
+    },
+    "64-audit-trail": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "superadmin-audit-trail-desktop.webp",
+          "path": "/admin/audit-logs",
+          "alt": "Audit Trail: the STRAM-PESO page at /admin/audit-logs, on a computer"
+        }
+      ]
+    },
+    "71-messages": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "messages-desktop.webp",
+          "path": "/messages",
+          "alt": "Messages: the STRAM-PESO page at /messages, on a computer"
+        }
+      ]
+    },
+    "72-notifications": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "notifications-desktop.webp",
+          "path": "/notifications",
+          "alt": "Notifications: the STRAM-PESO page at /notifications, on a computer"
+        }
+      ]
+    },
+    "73-news-feed": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "news-feed-desktop.webp",
+          "path": "/news",
+          "alt": "News Feed: the STRAM-PESO page at /news, on a computer"
+        }
+      ]
+    },
+    "74-settings": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "settings-desktop.webp",
+          "path": "/settings",
+          "alt": "Settings: the STRAM-PESO page at /settings, on a computer"
+        }
+      ]
+    },
+    "75-peso-help-assistant": {
+      "screens": [
+        {
+          "device": "desktop",
+          "file": "peso-help-desktop.webp",
+          "path": "/settings/peso-help",
+          "alt": "PESO Help assistant: the STRAM-PESO page at /settings/peso-help, on a computer"
+        }
+      ]
+    }
+  }
+}

@@ -19,6 +19,7 @@ import {
   FaRegClock,
   FaDownload,
   FaQuestionCircle,
+  FaBook,
 } from "react-icons/fa";
 import { AuthContext } from "../context/AuthContext";
 import { employerAPI, authAPI, superadminAPI } from "../services/api";
@@ -83,10 +84,10 @@ const SYSTEM_DEFAULTS = {
 };
 
 const SECTIONS_BY_ROLE = {
-  jobseeker: ["account", "language", "notifications", "privacy", "system", "peso-help", "about", "danger"],
-  employer: ["account", "language", "templates", "notifications", "privacy", "system", "peso-help", "about", "danger"],
-  admin: ["account", "notifications", "privacy", "access", "matching", "system", "about"],
-  superadmin: ["account", "privacy", "matching", "system", "admin-tools", "about"],
+  jobseeker: ["account", "language", "notifications", "privacy", "system", "peso-help", "user-manual", "about", "danger"],
+  employer: ["account", "language", "templates", "notifications", "privacy", "system", "peso-help", "user-manual", "about", "danger"],
+  admin: ["account", "notifications", "privacy", "access", "matching", "system", "user-manual", "about"],
+  superadmin: ["account", "privacy", "matching", "system", "admin-tools", "user-manual", "about"],
 };
 
 const SECTION_ICON = {
@@ -99,9 +100,16 @@ const SECTION_ICON = {
   system: <FaSlidersH />,
   matching: <FaSlidersH />,
   "peso-help": <FaQuestionCircle />,
+  "user-manual": <FaBook />,
   "admin-tools": <FaClipboardList />,
   about: <FaInfoCircle />,
   danger: <FaExclamationTriangle />,
+};
+
+// Sections that open their own page instead of an in-page panel.
+const SECTION_PAGE = {
+  "peso-help": "/settings/peso-help",
+  "user-manual": "/settings/user-manual",
 };
 
 const SECTION_LABEL_KEY = {
@@ -114,6 +122,7 @@ const SECTION_LABEL_KEY = {
   system: "system",
   matching: "matching",
   "peso-help": "pesoHelp",
+  "user-manual": "userManual",
   "admin-tools": "adminTools",
   about: "about",
   danger: "danger",
@@ -390,9 +399,9 @@ export default function Settings() {
         {isWide || !current ? (
           <nav className="set__list" aria-label={t("settings.railLabel")}>
             {isWide ? <h2 className="set__subnav-title">{t("settings.subnavTitle")}</h2> : null}
-            {sections.map((key) => key === "peso-help" ? (
-              // Not an in-page section: PESO Help is its own page (/settings/peso-help).
-              <Link key={key} to="/settings/peso-help" className="set__list-item">
+            {sections.map((key) => SECTION_PAGE[key] ? (
+              // Not an in-page section: PESO Help and the User Manual are their own pages.
+              <Link key={key} to={SECTION_PAGE[key]} className="set__list-item">
                 <span className="set__list-icon">{SECTION_ICON[key]}</span>
                 <span className="set__list-text">
                   <span className="set__list-title">{t(`settings.sections.${SECTION_LABEL_KEY[key]}`)}</span>

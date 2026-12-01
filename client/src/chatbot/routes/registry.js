@@ -68,6 +68,9 @@ export const EXCLUDED = [
   '/',
   // Alias of /employer.
   '/employer-dashboard',
+  // User Manual: reached from the landing-page widget / Settings, not linked by the bot.
+  '/user-manual',
+  '/settings/user-manual',
   // Redirects to /spes/postings (kept so old links work).
   '/spes',
   // Reached only by an emailed link or a system flow.

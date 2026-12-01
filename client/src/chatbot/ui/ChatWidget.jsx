@@ -9,6 +9,7 @@ import { useChatSession } from './useChatSession.js';
 import { isHiddenPath } from './hiddenPaths.js';
 import { useFloatingHelpPref } from '../../hooks/useFloatingHelpPref.js';
 import FloatingLanguageSwitch from '../../components/FloatingLanguageSwitch.jsx';
+import FloatingManualLink from '../../components/FloatingManualLink.jsx';
 
 const MESSENGER_OPEN_EVENT = 'floating-messenger:open';
 const MOBILE_QUERY = '(max-width: 767.98px)';
@@ -84,6 +85,9 @@ function Widget() {
           so only one of the two popups can ever be open. Opening the panel
           unmounts the switch, which closes its menu. */}
       {open ? null : <FloatingLanguageSwitch />}
+      {/* Landing page only (signed-out visitors): link to the User Manual. Signed-in
+          users reach it from Settings > User Manual. */}
+      {open || pathname !== '/' || ctx.role !== 'public' ? null : <FloatingManualLink />}
       <ChatLauncher ref={launcherRef} open={open} panelId={panelId} onToggle={toggle} />
     </div>
   );
