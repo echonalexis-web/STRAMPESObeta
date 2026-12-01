@@ -198,8 +198,8 @@ describe("completeOnboarding", () => {
     test("WB-USR-14 company fields stored when present; career fields ignored; companySize normalised", async () => {
       wire(emp());
       User.normalizeCompanySize.mockReturnValue("small");
-      await run({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "b", companySize: "11-50", desiredJobTitle: "x", skills: "[]" });
-      expect(userSet()).toMatchObject({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "b", companySize: "small" });
+      await run({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "Mabini St., Boac", companySize: "11-50", desiredJobTitle: "x", skills: "[]" });
+      expect(userSet()).toMatchObject({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "Mabini St., Boac", companySize: "small" });
       expect(userSet()).not.toHaveProperty("desiredJobTitle");
       expect(userSet()).not.toHaveProperty("skills");
     });
@@ -220,22 +220,49 @@ describe("completeOnboarding", () => {
       wire(user());
       await run({
         civilStatus: "Single", placeOfBirth: "Boac", citizenship: "Filipino", height: "170.5", weight: "65", landline: "123", mobileSecondary: "09",
-        presentAddress: JSON.stringify({ street: "1" }), permanentAddress: { street: "2" }, disability: JSON.stringify(["Visual"]),
+        presentAddress: JSON.stringify({ street: "1 Rizal St." }), permanentAddress: { street: "2 Rizal St." }, disability: JSON.stringify(["Visual"]),
         is4psBeneficiary: "true", isOfw: "false", isRepatriated: "true", _4psHouseholdId: "h", repatriationIntent: "r", employmentStatus: "employed",
-        employmentType: "wage", unemploymentReason: "x", laidoffCountry: "c", preferredJobTypes: JSON.stringify(["full-time"]),
-        preferredWorkNature: ["remote"], industrySelectionStep: "true",
+        employmentType: "wage", unemploymentReason: "x", laidoffCountry: "c", preferredJobTypes: JSON.stringify(["Full-time"]),
+        preferredWorkNature: ["Remote"], industrySelectionStep: "true",
       });
       expect(profileSet()).toMatchObject({
         civilStatus: "Single", civilStatusOther: null, placeOfBirth: "Boac", citizenship: "Filipino", height: 170.5, weight: 65, landline: "123", mobileSecondary: "09",
-        presentAddress: { street: "1" }, permanentAddress: { street: "2" }, disability: ["Visual"], is4psBeneficiary: true, isOfw: false, isRepatriated: true,
+        presentAddress: { street: "1 Rizal St." }, permanentAddress: { street: "2 Rizal St." }, disability: ["Visual"], is4psBeneficiary: true, isOfw: false, isRepatriated: true,
         _4psHouseholdId: "h", repatriationIntent: "r", employmentStatus: "employed", employmentType: "wage", unemploymentReason: "x", laidoffCountry: "c",
-        preferredJobTypes: ["full-time"], preferredWorkNature: ["remote"], industrySelectionStep: true,
+        preferredJobTypes: ["Full-time"], preferredWorkNature: ["Remote"], industrySelectionStep: true,
       });
     });
 
+
+    test("job preferences at onboarding: valid values are saved trimmed and de-duplicated", async () => {
+      wire(user());
+      const res = await run({
+        preferredJobTypes: JSON.stringify([" Full-time ", "Part-time", "Full-time"]),
+        preferredWorkNature: JSON.stringify(["Remote", "Hybrid", "Remote"]),
+      });
+      expect(res.status ?? 200).toBeLessThan(400);
+      expect(profileSet()).toMatchObject({ preferredJobTypes: ["Full-time", "Part-time"], preferredWorkNature: ["Remote", "Hybrid"] });
+    });
+
+    test("job preferences at onboarding: skipping both saves empty lists", async () => {
+      wire(user());
+      await run({ preferredJobTypes: "[]", preferredWorkNature: "[]" });
+      expect(profileSet()).toMatchObject({ preferredJobTypes: [], preferredWorkNature: [] });
+    });
+
+    test.each([
+      ["preferredWorkNature", ["Underwater"]],
+      ["preferredJobTypes", ["Not-a-job-type"]],
+    ])("job preferences at onboarding: an unknown %s value is a 400 and nothing is saved", async (field, value) => {
+      wire(user());
+      const res = await run({ [field]: JSON.stringify(value) });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: "ENUM_INVALID", field });
+      expect(JobseekerProfile.findOneAndUpdate).not.toHaveBeenCalled();
+    });
     test("WB-USR-17 civilStatusOther is kept only when civilStatus is 'Other'; industrySelectionStep accepts boolean true; invalid JSON falls back", async () => {
       wire(user());
-      await run({ civilStatus: "Other", civilStatusOther: "Annulled", industrySelectionStep: true, presentAddress: "{bad", disability: "{bad", preferredJobTypes: "{bad" });
+      await run({ civilStatus: "Other", civilStatusOther: "Annulled", industrySelectionStep: true, presentAddress: "{bad", disability: "{bad", preferredJobTypes: "" });
       expect(profileSet()).toMatchObject({
         civilStatusOther: "Annulled", industrySelectionStep: true, disability: [], preferredJobTypes: [], preferredWorkNature: [],
         presentAddress: { street: "", barangay: "", municipality: "", province: "", region: "" },
@@ -266,10 +293,10 @@ describe("completeOnboarding", () => {
       wire(user({ role: "employer", dateOfBirth: undefined }));
       await run({
         tradeName: "T", acronym: "A", tin: "123", officeType: "main", employerClassification: JSON.stringify({ type: "private", subtype: "Direct Hire" }),
-        totalWorkforceSize: "small", businessAddressStructured: JSON.stringify({ street: "s" }), ownerName: "O", contactPersonName: "C", contactPersonPosition: "P", fax: "1",
+        totalWorkforceSize: "small", businessAddressStructured: JSON.stringify({ street: "Rizal St." }), ownerName: "O", contactPersonName: "C", contactPersonPosition: "P", fax: "1",
       });
       expect(profileSet(EmployerProfile)).toMatchObject({
-        tradeName: "T", tin: "123", employerClassification: { type: "private", subtype: "Direct Hire" }, businessAddress: { street: "s" }, fax: "1",
+        tradeName: "T", tin: "123", employerClassification: { type: "private", subtype: "Direct Hire" }, businessAddress: { street: "Rizal St." }, fax: "1",
       });
       expect(JobseekerProfile.findOneAndUpdate).not.toHaveBeenCalled();
       EmployerProfile.findOneAndUpdate.mockClear();

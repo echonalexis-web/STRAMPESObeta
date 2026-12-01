@@ -1,0 +1,109 @@
+/* TextAreaField. Selectors are doubled (.ta-field.ta-field ...) so this one look
+   wins over the page-specific textarea rules in profile.css / onboarding.css. */
+.ta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ta-field.ta-field > label {
+  margin: 0;
+  line-height: 1.3;
+}
+
+.ta-field.ta-field textarea.ta.ta {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 120px;
+  max-height: 280px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ds-border, #cbd5e1);
+  border-radius: 10px;
+  background: #fff;
+  color: #1a2a3a;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: left;
+  vertical-align: top;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ta-field.ta-field textarea.ta.ta::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+/* One focus indicator: a darker border plus a soft ring (no second outline). */
+.ta-field.ta-field textarea.ta.ta:focus,
+.ta-field.ta-field textarea.ta.ta:focus-visible {
+  outline: none;
+  border-color: #15803d;
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.25);
+}
+
+.ta-field.ta-field textarea.ta.ta[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
+.ta-field.ta-field textarea.ta.ta[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.22);
+}
+
+.ta-field.ta-field textarea.ta.ta:disabled {
+  background: #f1f5f9;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .ta-field.ta-field textarea.ta.ta:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+.ta-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ta-error {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ta-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ta-count--near {
+  color: #92400e;
+  font-weight: 600;
+}
+
+.ta-count--limit {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.ta-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -34,6 +34,10 @@ const RESERVED_USERNAMES = new Set([
   "undefined",
   "me",
   "api",
+  "staff",
+  "moderator",
+  "official",
+  "webmaster",
 ]);
 
 // First/last character must be a letter or digit (no leading/trailing "."
@@ -156,6 +160,7 @@ module.exports = {
   MIN_LENGTH,
   MAX_LENGTH,
   CHANGE_COOLDOWN_DAYS,
+  RESERVED_USERNAMES,
   normalize,
   validateFormat,
   isAvailable,

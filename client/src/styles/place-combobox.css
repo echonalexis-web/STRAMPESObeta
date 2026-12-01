@@ -1,0 +1,67 @@
+/* PlaceCombobox: suggestion list and messages. The input and Add button keep
+   the host page's own classes. */
+.pc-block {
+  width: 100%;
+}
+
+.pc {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pc > input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.pc-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: min(18rem, 50vh);
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.pc-option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #1f2937;
+  font-size: 14px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.pc-option:hover,
+.pc-option.is-active {
+  background: #ecfdf5;
+  color: #14532d;
+}
+
+.pc-msg {
+  margin: 6px 0 0;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -635,7 +635,7 @@ describe("username endpoints", () => {
     let r = await call(ctl.checkUsernameAvailable, makeReq({ query: {} }));
     expect(r.body).toEqual({ available: false, reason: "Enter a username." });
     r = await call(ctl.checkUsernameAvailable, makeReq({ query: { u: "AnnC" } }));
-    expect(r.body).toEqual({ available: true, normalized: "annc" });
+    expect(r.body).toEqual({ available: true });
     usernameUtil.isAvailable.mockResolvedValue(false);
     expect((await call(ctl.checkUsernameAvailable, makeReq({ query: { u: "x" } }))).body.available).toBe(false);
     usernameUtil.isAvailable.mockRejectedValue(dbError());

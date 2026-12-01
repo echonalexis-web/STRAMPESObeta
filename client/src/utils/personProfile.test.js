@@ -48,7 +48,8 @@ test("the place is municipality and province only", () => {
 
 test("jobDates", () => {
   assert.equal(jobDates({ dateFrom: "2019-06", dateTo: "2021-01" }), "2019-06 to 2021-01");
-  assert.equal(jobDates({ dateFrom: "2019-06" }), "2019-06");
+  assert.equal(jobDates({ dateFrom: "2019-06" }), "2019-06 to Present");
+  assert.equal(jobDates({ dateTo: "2021-01" }), "2021-01");
   assert.equal(jobDates({}), "");
   assert.equal(jobDates(undefined), "");
 });

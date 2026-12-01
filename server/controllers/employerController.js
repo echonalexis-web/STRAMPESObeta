@@ -10,6 +10,7 @@ const Follow = require("../models/Follow");
 const { createNotificationForUser } = require("../services/notificationService");
 const { MIN_ACCOUNT_AGE, getAgeTier, TIERS } = require("../utils/age");
 const { logAuditEvent } = require("../services/auditService");
+const { validateJobPostingLocation } = require("../utils/locationGuard");
 const { runPostCommit } = require("../utils/postCommit");
 const SystemSettings = require("../models/SystemSettings");
 const { sendError } = require("../utils/sendError");
@@ -403,6 +404,8 @@ exports.createJob = async (req, res) => {
     if (!title || !location || !description) {
       return res.status(400).json({ message: "title, location, and description are required" });
     }
+    const locationCheck = validateJobPostingLocation(location);
+    if (!locationCheck.ok) return res.status(400).json(locationCheck.error);
 
     // Parse qualifications from JSON string if needed
     let parsedQualifications = [];
@@ -452,7 +455,7 @@ exports.createJob = async (req, res) => {
 
     const job = await JobVacancy.create({
       title: String(title).trim(),
-      location: String(location).trim(),
+      location: locationCheck.value,
       description: String(description).trim(),
       salary: salaryDisplay,
       salaryMin: salaryMin !== undefined ? salaryMin : null,
@@ -515,6 +518,12 @@ const applyJobUpdate = async (req, res, job, actorRole, action) => {
       ...q,
       order: q.order !== undefined ? q.order : index,
     }));
+  }
+
+  if (req.body.location !== undefined) {
+    const locationCheck = validateJobPostingLocation(req.body.location, job.location);
+    if (!locationCheck.ok) return res.status(400).json(locationCheck.error);
+    req.body.location = locationCheck.value;
   }
 
   const allowedFields = ["title", "location", "description", "jobType", "slots", "status", "applicationDeadline"];

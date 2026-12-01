@@ -18,13 +18,16 @@ import { SUGGESTED_SKILLS, INDUSTRY_SKILLS } from "../../data/skills";
 import marinduqueSchools from "../../data/marinduque_schools.json";
 import collegeCourses from "../../data/philippine_college_courses.json";
 import PH_JOB_TITLES from "../../data/ph_job_titles_complete.json";
-import countriesData from "../../data/countries.json";
-import { ALL_LOCATIONS } from "../../utils/philippineLocations";
+import PlaceCombobox from "../../components/PlaceCombobox";
+import { usePlaceIndex, addressTextInvalid } from "../../hooks/usePlaceIndex";
+import "../../styles/place-combobox.css";
 import HeightInput from "../../components/HeightInput";
 import LanguageProficiencyTable from "../../components/LanguageProficiencyTable";
 import { emptyLanguageRow } from "../../utils/languageProficiency";
 import WeightInput from "../../components/WeightInput";
 import { useSystemOptions } from "../../hooks/useSystemOptions";
+import PreferencePills from "../../components/PreferencePills";
+import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS, WORK_NATURE_OPTIONS } from "../../constants/jobTypes";
 import { useUsernameAvailability } from "../../hooks/useUsernameAvailability";
 import { VALID_INDUSTRIES as INDUSTRY_OPTIONS_FALLBACK } from "../../constants/industries";
 import { GENDER_OPTIONS } from "../../constants/gender";
@@ -86,7 +89,6 @@ const VOCATIONAL_COURSES = COURSE_CATEGORIES["Technical-Vocational (TESDA) Progr
 const ALL_COURSES_FLAT = collegeCourses.all_courses_flat || [];
 const COURSE_UNKNOWN_VALUE = "Undecided / Not sure yet";
 const TECH_VOC_INSTITUTIONS = (marinduqueSchools.technical_vocational_schools || []).map((s) => s.name);
-const COUNTRY_OPTIONS = countriesData.countries || [];
 const OTHER_OPTION = "__other__";
 
 const getInitialForm = (user) => ({
@@ -107,6 +109,8 @@ const getInitialForm = (user) => ({
 
   // Job Preferences
   preferredOccupations: [],
+  preferredJobTypes: [],
+  preferredWorkNature: [],
   preferredWorkLocationLocal: [],
   preferredWorkLocationOverseas: [],
   expectedSalaryMin: "",
@@ -255,6 +259,32 @@ function CappedChipField({ label, hint, placeholder, values, cap, onAdd, onRemov
   );
 }
 
+// Capped list of places chosen from the place picker (nothing can be typed freely).
+function PlaceChipField({ label, kind, placeholder, values, cap, onAdd, onRemove, disabled }) {
+  const atCap = values.length >= cap;
+  return (
+    <div>
+      <span className="onboarding-label">{label} ({values.length}/{cap})</span>
+      <PlaceCombobox
+        kind={kind}
+        values={values}
+        atCap={atCap}
+        disabled={disabled || atCap}
+        placeholder={atCap ? `Maximum of ${cap} reached` : placeholder}
+        rowClassName="skills-entry-row"
+        addClassName="onboarding-add-btn"
+        addLabel={`Add ${label}`}
+        onPick={onAdd}
+      />
+      <div className="skills-tags-wrap">
+        {values.map((v) => (
+          <span key={v} className="skill-pill">{v} <button type="button" onClick={() => onRemove(v)} disabled={disabled} aria-label={`Remove ${v}`}>×</button></span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function RepeatEntryCard({ title, onRemove, disabled, children }) {
   return (
     <div className="onboarding-repeat-card">
@@ -269,12 +299,14 @@ function RepeatEntryCard({ title, onRemove, disabled, children }) {
 
 export default function JobSeekerOnboarding() {
   const { t } = useTranslation();
+  const placeIndex = usePlaceIndex();
   const { user, login, setUser } = useContext(AuthContext);
   const navigate = useNavigate();
 
   // Admin-maintainable catalog (item 11) — live from the server, with the
   // old hardcoded list as a fallback for first paint / offline.
   const { options: INDUSTRY_OPTIONS } = useSystemOptions("industry", { fallback: INDUSTRY_OPTIONS_FALLBACK });
+  const { options: JOB_TYPES } = useSystemOptions("jobType", { fallback: JOB_TYPES_FALLBACK });
 
   const defaultState = useMemo(() => ({
     form: getInitialForm(user),
@@ -294,6 +326,8 @@ export default function JobSeekerOnboarding() {
       permanentAddress: { ...defaultForm.permanentAddress, ...(formData?.permanentAddress || {}) },
       disability: Array.isArray(formData?.disability) ? formData.disability : [],
       preferredOccupations: Array.isArray(formData?.preferredOccupations) ? formData.preferredOccupations : [],
+      preferredJobTypes: Array.isArray(formData?.preferredJobTypes) ? formData.preferredJobTypes : [],
+      preferredWorkNature: Array.isArray(formData?.preferredWorkNature) ? formData.preferredWorkNature : [],
       preferredWorkLocationLocal: Array.isArray(formData?.preferredWorkLocationLocal) ? formData.preferredWorkLocationLocal : [],
       preferredWorkLocationOverseas: Array.isArray(formData?.preferredWorkLocationOverseas) ? formData.preferredWorkLocationOverseas : [],
       workHistory: Array.isArray(formData?.workHistory) ? formData.workHistory : [],
@@ -498,6 +532,11 @@ export default function JobSeekerOnboarding() {
     setForm(prev => ({ ...prev, [field]: [...(prev[field] || []), value] }));
     clearFieldError(field);
   };
+  const toggleListValue = (field, value) =>
+    setForm(prev => {
+      const list = prev[field] || [];
+      return { ...prev, [field]: list.includes(value) ? list.filter(v => v !== value) : [...list, value] };
+    });
   const removeFromCappedList = (field, value) => setForm(prev => ({ ...prev, [field]: (prev[field] || []).filter(v => v !== value) }));
 
   const toggleIndustry = (industry) => {
@@ -632,6 +671,8 @@ export default function JobSeekerOnboarding() {
 
       // Job Preferences
       data.append("preferredOccupations", JSON.stringify(form.preferredOccupations));
+      data.append("preferredJobTypes", JSON.stringify(form.preferredJobTypes));
+      data.append("preferredWorkNature", JSON.stringify(form.preferredWorkNature));
       data.append("preferredWorkLocationLocal", JSON.stringify(form.preferredWorkLocationLocal));
       data.append("preferredWorkLocationOverseas", JSON.stringify(form.preferredWorkLocationOverseas));
       data.append("expectedSalaryMin", form.expectedSalaryMin || "");
@@ -1000,22 +1041,22 @@ export default function JobSeekerOnboarding() {
               Preferred Work Location
             </h3>
             <div className="onboarding-fields">
-              <CappedChipField
+              <PlaceChipField
                 label="Local (cities / municipalities)"
                 placeholder="e.g. Boac, Marinduque"
                 values={form.preferredWorkLocationLocal}
                 cap={3}
-                options={ALL_LOCATIONS}
+                kind="local"
                 onAdd={(v) => addToCappedList("preferredWorkLocationLocal", v)}
                 onRemove={(v) => removeFromCappedList("preferredWorkLocationLocal", v)}
                 disabled={saving}
               />
-              <CappedChipField
+              <PlaceChipField
                 label="Overseas (countries)"
                 placeholder="e.g. Japan"
                 values={form.preferredWorkLocationOverseas}
                 cap={3}
-                options={COUNTRY_OPTIONS}
+                kind="overseas"
                 onAdd={(v) => addToCappedList("preferredWorkLocationOverseas", v)}
                 onRemove={(v) => removeFromCappedList("preferredWorkLocationOverseas", v)}
                 disabled={saving}
@@ -1026,6 +1067,34 @@ export default function JobSeekerOnboarding() {
           <div className="onboarding-section">
             <h3 className="onboarding-section-title">
               <span className="onboarding-section-icon" aria-hidden="true">3</span>
+              {t("jobPrefs.title")} <span className="onboarding-optional">(optional)</span>
+            </h3>
+            <p className="onboarding-hint">{t("jobPrefs.helper")}</p>
+            <div className="onboarding-fields">
+              <PreferencePills
+                legendClassName="onboarding-label"
+                legend={t("jobPrefs.jobType")}
+                options={JOB_TYPES}
+                selected={form.preferredJobTypes}
+                onToggle={(v) => toggleListValue("preferredJobTypes", v)}
+                labelFor={(jt) => JOB_TYPE_LABELS[jt] || jt}
+                disabled={saving}
+              />
+              <PreferencePills
+                legendClassName="onboarding-label"
+                legend={t("jobPrefs.workSetup")}
+                options={WORK_NATURE_OPTIONS}
+                selected={form.preferredWorkNature}
+                onToggle={(v) => toggleListValue("preferredWorkNature", v)}
+                labelFor={(wn) => t(`jobPrefs.workNature.${wn}`)}
+                disabled={saving}
+              />
+            </div>
+          </div>
+
+          <div className="onboarding-section">
+            <h3 className="onboarding-section-title">
+              <span className="onboarding-section-icon" aria-hidden="true">4</span>
               Expected Salary <span className="onboarding-optional">(optional)</span>
             </h3>
             <div className="onboarding-fields">
@@ -1038,7 +1107,7 @@ export default function JobSeekerOnboarding() {
 
           <div className="onboarding-section">
             <h3 className="onboarding-section-title">
-              <span className="onboarding-section-icon" aria-hidden="true">4</span>
+              <span className="onboarding-section-icon" aria-hidden="true">5</span>
               Availability
             </h3>
             <div className="onboarding-fields">
@@ -1464,9 +1533,11 @@ export default function JobSeekerOnboarding() {
                   id="presentStreet"
                   type="text"
                   value={form.presentAddress.street || ""}
+                  aria-invalid={addressTextInvalid(form.presentAddress.street || "", placeIndex) ? "true" : "false"}
                   onChange={e => updateAddress("presentAddress", "street", e.target.value)}
                   disabled={saving}
                 />
+                {addressTextInvalid(form.presentAddress.street || "", placeIndex) && <p className="pc-msg" role="alert">{t("places.addressInvalid")}</p>}
               </div>
               <LocationSelect
                 value={form.presentAddress}
@@ -1516,9 +1587,11 @@ export default function JobSeekerOnboarding() {
                   id="permanentStreet"
                   type="text"
                   value={form.permanentAddress.street || ""}
+                  aria-invalid={addressTextInvalid(form.permanentAddress.street || "", placeIndex) ? "true" : "false"}
                   onChange={e => updateAddress("permanentAddress", "street", e.target.value)}
                   disabled={saving}
                 />
+                {addressTextInvalid(form.permanentAddress.street || "", placeIndex) && <p className="pc-msg" role="alert">{t("places.addressInvalid")}</p>}
               </div>
               <LocationSelect
                 value={form.permanentAddress}

@@ -69,7 +69,7 @@ describe("createJob / updateJob", () => {
   test("create: personal skills are saved as preferred, documents keep their level", async () => {
     JobVacancy.create.mockImplementation(async (doc) => ({ _id: "j1", title: doc.title, toObject: () => ({ ...doc }) }));
     const res = makeRes();
-    await employerController.createJob(employerReq({ title: "Cook", location: "Boac", description: "d", qualifications: JSON.stringify(ITEMS) }), res);
+    await employerController.createJob(employerReq({ title: "Cook", location: "Boac, Marinduque", description: "d", qualifications: JSON.stringify(ITEMS) }), res);
     expect(res.statusCode).toBe(201);
     const saved = JobVacancy.create.mock.calls[0][0].qualifications;
     saved.filter((q) => ["skill", "other"].includes(q.type)).forEach((q) => expect(q.optional).toBe(true));

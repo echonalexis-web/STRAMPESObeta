@@ -326,8 +326,8 @@ describe("updateProfile: role-specific user fields", () => {
     test("WB-PROF-25 company fields stored when present; companySize normalised; career fields ignored", async () => {
       setup(emp());
       User.normalizeCompanySize.mockReturnValue("small");
-      await run({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "b", companySize: "11-50", desiredJobTitle: "x" });
-      expect(userUpdate()).toMatchObject({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "b", companySize: "small" });
+      await run({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "Mabini St., Boac", companySize: "11-50", desiredJobTitle: "x" });
+      expect(userUpdate()).toMatchObject({ companyName: "Acme", industry: "IT", website: "w", companyDescription: "d", businessAddress: "Mabini St., Boac", companySize: "small" });
       expect(userUpdate()).not.toHaveProperty("desiredJobTitle");
       expect(User.normalizeCompanySize).toHaveBeenCalledWith("11-50");
     });
@@ -623,10 +623,48 @@ describe("updateProfile: jobseeker profile (NSRP) fields", () => {
       await run({ [field]: input });
       expect(profileSet()[field]).toEqual(expected);
     };
-    await check(JSON.stringify(["a", "b"]), ["a", "b"]);
-    await check(["x"], ["x"]);
-    await check("{not json", []);
+    const pair = { preferredWorkLocationLocal: ["Boac, Marinduque", "Mogpog, Marinduque"], preferredWorkLocationOverseas: ["Japan", "Qatar"], preferredJobTypes: ["Full-time", "Part-time"], preferredWorkNature: ["Remote", "Hybrid"] }[field] || ["a", "b"];
+    await check(JSON.stringify(pair), pair);
+    await check([pair[0]], [pair[0]]);
+    if (field.startsWith("preferredWorkLocation") || field === "preferredJobTypes" || field === "preferredWorkNature") {
+      // Places and job preferences are strict: garbage is a 400, an empty value still clears the list.
+      setup();
+      expect((await run({ [field]: "{not json" })).status).toBe(400);
+    } else {
+      await check("{not json", []);
+    }
     await check("", []);
+  });
+
+  test("about and company description are trimmed and capped at 500 characters", async () => {
+    setup();
+    await run({ about: "  hello there  " });
+    expect(userUpdate()).toMatchObject({ about: "hello there" });
+
+    User.findByIdAndUpdate.mockClear();
+    setup();
+    const exactly500 = await run({ about: "x".repeat(500) });
+    expect(exactly500.status ?? 200).toBeLessThan(400);
+
+    User.findByIdAndUpdate.mockClear();
+    setup();
+    const tooLong = await run({ about: "x".repeat(501) });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body).toMatchObject({ code: "TEXT_TOO_LONG", field: "about", params: { max: 500 } });
+    expect(User.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test("job preferences on profile update: values are trimmed and de-duplicated, unknown ones are a 400", async () => {
+    setup();
+    await run({ preferredJobTypes: JSON.stringify([" Full-time ", "Full-time"]), preferredWorkNature: JSON.stringify(["Remote", " Hybrid "]) });
+    expect(profileSet()).toMatchObject({ preferredJobTypes: ["Full-time"], preferredWorkNature: ["Remote", "Hybrid"] });
+
+    JobseekerProfile.findOneAndUpdate.mockClear();
+    setup();
+    const bad = await run({ preferredWorkNature: JSON.stringify(["Underwater"]) });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ code: "ENUM_INVALID", field: "preferredWorkNature" });
+    expect(JobseekerProfile.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test("WB-PROF-46 civil status: 'Other' keeps the free text, any other value (or blank) clears it; the companion alone is stored", async () => {
@@ -752,8 +790,8 @@ describe("updateProfile: employer profile fields", () => {
 
   test("WB-PROF-54 classification and structured address parse JSON, with documented fallbacks", async () => {
     setup(emp());
-    await run({ employerClassification: JSON.stringify({ type: "private", subtype: "Direct Hire" }), businessAddressStructured: JSON.stringify({ street: "s" }) });
-    expect(profileSet(EmployerProfile)).toMatchObject({ employerClassification: { type: "private", subtype: "Direct Hire" }, businessAddress: { street: "s" } });
+    await run({ employerClassification: JSON.stringify({ type: "private", subtype: "Direct Hire" }), businessAddressStructured: JSON.stringify({ street: "Rizal St." }) });
+    expect(profileSet(EmployerProfile)).toMatchObject({ employerClassification: { type: "private", subtype: "Direct Hire" }, businessAddress: { street: "Rizal St." } });
     EmployerProfile.findOneAndUpdate.mockClear();
     setup(emp());
     await run({ employerClassification: "{bad", businessAddressStructured: "{bad" });

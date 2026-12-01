@@ -1,6 +1,10 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useScrollTopOnChange } from "../hooks/useScrollTopOnChange";
 import CountryFlag from "../components/CountryFlag";
+import PlaceCombobox from "../components/PlaceCombobox";
+import TextAreaField from "../components/TextAreaField";
+import { usePlaceIndex, addressTextInvalid } from "../hooks/usePlaceIndex";
+import "../styles/place-combobox.css";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
@@ -19,14 +23,13 @@ import { SUGGESTED_SKILLS, INDUSTRY_SKILLS } from "../data/skills";
 import { usePersistentState } from "../hooks/usePersistentState";
 import HeightInput from "../components/HeightInput";
 import WeightInput from "../components/WeightInput";
-import { ALL_LOCATIONS } from "../utils/philippineLocations";
 import { parseLocationValue } from "../utils/locationParser";
 import marinduqueSchools from "../data/marinduque_schools.json";
 import collegeCourses from "../data/philippine_college_courses.json";
-import countriesData from "../data/countries.json";
 import PH_JOB_TITLES from "../data/ph_job_titles_complete.json";
 import { WORKFORCE_SIZE_OPTIONS } from "../data/employerProfile";
-import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS } from "../constants/jobTypes";
+import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS, WORK_NATURE_OPTIONS } from "../constants/jobTypes";
+import PreferencePills from "../components/PreferencePills";
 import { GOVERNMENT_ID_TYPES as GOVERNMENT_ID_TYPES_FALLBACK, GOVERNMENT_ID_TYPE_OTHER } from "../constants/governmentIdTypes";
 import IdOcrReview, { IdNumberHint } from "../components/IdOcrReview";
 import { VALID_INDUSTRIES as INDUSTRY_OPTIONS_FALLBACK } from "../constants/industries";
@@ -55,7 +58,6 @@ import {
 import { getToken, setToken as storeToken } from "../utils/authStorage";
 import PasswordField from "../components/PasswordField";
 
-const COUNTRY_OPTIONS = countriesData.countries || [];
 
 const RELIGIONS = [
   "Roman Catholic", "Islam", "Iglesia ni Cristo", "Evangelical", "Aglipayan (Philippine Independent Church)",
@@ -89,9 +91,6 @@ const ALL_COURSES_FLAT = collegeCourses.all_courses_flat || [];
 const COURSE_UNKNOWN_VALUE = "Undecided / Not sure yet";
 const TECH_VOC_INSTITUTIONS = (marinduqueSchools.technical_vocational_schools || []).map((s) => s.name);
 const OTHER_OPTION = "__other__";
-
-// Matches JobseekerProfile.preferredWorkNature's enum exactly.
-const WORK_NATURE_OPTIONS = ["Onsite", "Remote", "Hybrid"];
 
 // Shared by the always-visible grid (desktop) and the picker modal (mobile)
 // so both stay in sync with a single source of truth for the button markup.
@@ -369,6 +368,7 @@ const getInitialPersisted = () => ({
 
 export default function EditProfile() {
   const { t } = useTranslation();
+  const placeIndex = usePlaceIndex();
   const { user, login, setToken } = useContext(AuthContext);
   const toast = useToast();
   const confirm = useConfirm();
@@ -571,8 +571,6 @@ export default function EditProfile() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [skillInput, setSkillInput] = useState("");
   const [occupationInput, setOccupationInput] = useState("");
-  const [localLocationInput, setLocalLocationInput] = useState("");
-  const [overseasLocationInput, setOverseasLocationInput] = useState("");
 
   const addToCappedList = (field, value, cap) => {
     const trimmed = value.trim();
@@ -708,24 +706,7 @@ export default function EditProfile() {
   const handleTextAreaChange = (event) => {
     const { name, value } = event.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    requestAnimationFrame(() => autoResizeTextarea(event.target));
   };
-
-  // Auto-growing textareas (About You / Company Description) — resize to fit
-  // their content instead of scrolling inside a fixed-height box.
-  const aboutRef = useRef(null);
-  const companyDescriptionRef = useRef(null);
-  const autoResizeTextarea = (el) => {
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.max(el.scrollHeight, 100)}px`;
-  };
-  useLayoutEffect(() => {
-    autoResizeTextarea(aboutRef.current);
-  }, [formData.about]);
-  useLayoutEffect(() => {
-    autoResizeTextarea(companyDescriptionRef.current);
-  }, [formData.companyDescription]);
 
   const [industryModalOpen, setIndustryModalOpen] = useState(false);
   const [skillsModalOpen, setSkillsModalOpen] = useState(false);
@@ -778,6 +759,11 @@ export default function EditProfile() {
       if (tab) setActiveTab(tab);
       setError(t("formErrors.needsAttention", { count: problemCount }));
       window.setTimeout(() => window.requestAnimationFrame(() => focusFirstInvalid(PROFILE_FIELD_ORDER, found)), 0);
+      return;
+    }
+    const streetFields = [formData.presentAddress?.street, formData.permanentAddress?.street, formData.businessAddressStructured?.street];
+    if (streetFields.some((v) => addressTextInvalid(v, placeIndex))) {
+      setError(t("places.addressInvalid"));
       return;
     }
     const proceed = await confirm({
@@ -1321,20 +1307,13 @@ export default function EditProfile() {
                       required
                     />
                   </div>
-                  <div className="profile-field">
-                    <label htmlFor="about">About You</label>
-                    <textarea
-                      id="about"
-                      name="about"
-                      ref={aboutRef}
-                      value={formData.about}
-                      onChange={handleTextAreaChange}
-                      onInput={(event) => autoResizeTextarea(event.target)}
-                      rows="4"
-                      className="profile-textarea-auto"
-                      placeholder="Tell employers about yourself..."
-                    />
-                  </div>
+                  <TextAreaField
+                    id="about"
+                    label="About You"
+                    value={formData.about}
+                    onChange={handleTextAreaChange}
+                    placeholder="Tell employers about yourself..."
+                  />
                   <div className="profile-field-group">
                     <h3 className="profile-section-title">Preferred Industries</h3>
                     <p className="profile-section-hint">Select the industries you are interested in working in.</p>
@@ -1439,39 +1418,27 @@ export default function EditProfile() {
                       Used to match you with jobs that fit how you want to work. Optional — leave blank if you're open to anything.
                     </p>
 
-                    <div className="profile-field">
-                      <span className="profile-label">Job type</span>
-                      <div className="pill-row">
-                        {JOB_TYPES.map((jt) => (
-                          <button
-                            key={jt}
-                            type="button"
-                            className={`pill-btn ${formData.preferredJobTypes.includes(jt) ? "active" : ""}`}
-                            onClick={() => toggleJobType(jt)}
-                            disabled={loading}
-                          >
-                            {JOB_TYPE_LABELS[jt] || jt}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <PreferencePills
+                      className="profile-field"
+                      legendClassName="profile-label"
+                      legend={t("jobPrefs.jobType")}
+                      options={JOB_TYPES}
+                      selected={formData.preferredJobTypes}
+                      onToggle={toggleJobType}
+                      labelFor={(jt) => JOB_TYPE_LABELS[jt] || jt}
+                      disabled={loading}
+                    />
 
-                    <div className="profile-field">
-                      <span className="profile-label">Work setup</span>
-                      <div className="pill-row">
-                        {WORK_NATURE_OPTIONS.map((wn) => (
-                          <button
-                            key={wn}
-                            type="button"
-                            className={`pill-btn ${formData.preferredWorkNature.includes(wn) ? "active" : ""}`}
-                            onClick={() => toggleWorkNature(wn)}
-                            disabled={loading}
-                          >
-                            {wn}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <PreferencePills
+                      className="profile-field"
+                      legendClassName="profile-label"
+                      legend={t("jobPrefs.workSetup")}
+                      options={WORK_NATURE_OPTIONS}
+                      selected={formData.preferredWorkNature}
+                      onToggle={toggleWorkNature}
+                      labelFor={(wn) => t(`jobPrefs.workNature.${wn}`)}
+                      disabled={loading}
+                    />
                   </div>
                 </>
               )}
@@ -1520,19 +1487,12 @@ export default function EditProfile() {
                       (street, barangay, etc.) is set separately under the <strong>NSRP Details</strong> tab.
                     </p>
                   </div>
-                  <div className="profile-field">
-                    <label htmlFor="companyDescription">Company Description</label>
-                    <textarea
-                      id="companyDescription"
-                      name="companyDescription"
-                      ref={companyDescriptionRef}
-                      value={formData.companyDescription}
-                      onChange={handleTextAreaChange}
-                      onInput={(event) => autoResizeTextarea(event.target)}
-                      rows="4"
-                      className="profile-textarea-auto"
-                    />
-                  </div>
+                  <TextAreaField
+                    id="companyDescription"
+                    label="Company Description"
+                    value={formData.companyDescription}
+                    onChange={handleTextAreaChange}
+                  />
                 </div>
               )}
             </>
@@ -1575,21 +1535,17 @@ export default function EditProfile() {
                     <span className="chip-counter-label">{formData.preferredWorkLocationLocal.length}/3</span>
                   </div>
                   <div className="chip-progress-bar" style={{ marginBottom: "10px" }}><div className="chip-progress-fill" style={{ width: `${(formData.preferredWorkLocationLocal.length / 3) * 100}%` }} /></div>
-                  <div className="skills-input-row">
-                    <input
-                      type="text"
-                      list="local-location-options"
-                      value={localLocationInput}
-                      placeholder={formData.preferredWorkLocationLocal.length >= 3 ? "Maximum of 3 reached" : "e.g. Boac, Marinduque"}
-                      onChange={(e) => setLocalLocationInput(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addToCappedList("preferredWorkLocationLocal", localLocationInput, 3); setLocalLocationInput(""); } }}
-                      disabled={formData.preferredWorkLocationLocal.length >= 3}
-                    />
-                    <button type="button" className="skill-add-btn" aria-label="Add local work location" onClick={() => { addToCappedList("preferredWorkLocationLocal", localLocationInput, 3); setLocalLocationInput(""); }} disabled={formData.preferredWorkLocationLocal.length >= 3}><FaPlus /></button>
-                  </div>
-                  <datalist id="local-location-options">
-                    {ALL_LOCATIONS.map((loc) => <option key={loc} value={loc} />)}
-                  </datalist>
+                  <PlaceCombobox
+                    kind="local"
+                    values={formData.preferredWorkLocationLocal}
+                    atCap={formData.preferredWorkLocationLocal.length >= 3}
+                    placeholder={formData.preferredWorkLocationLocal.length >= 3 ? "Maximum of 3 reached" : "e.g. Boac, Marinduque"}
+                    disabled={formData.preferredWorkLocationLocal.length >= 3}
+                    rowClassName="skills-input-row"
+                    addClassName="skill-add-btn"
+                    addLabel="Add local work location"
+                    onPick={(v) => addToCappedList("preferredWorkLocationLocal", v, 3)}
+                  />
                   <div className="skills-tags-wrap">
                     {formData.preferredWorkLocationLocal.map((loc) => (
                       <span key={loc} className="skill-tag">{loc}
@@ -1604,21 +1560,17 @@ export default function EditProfile() {
                     <span className="chip-counter-label">{formData.preferredWorkLocationOverseas.length}/3</span>
                   </div>
                   <div className="chip-progress-bar" style={{ marginBottom: "10px" }}><div className="chip-progress-fill" style={{ width: `${(formData.preferredWorkLocationOverseas.length / 3) * 100}%` }} /></div>
-                  <div className="skills-input-row">
-                    <input
-                      type="text"
-                      list="overseas-location-options"
-                      value={overseasLocationInput}
-                      placeholder={formData.preferredWorkLocationOverseas.length >= 3 ? "Maximum of 3 reached" : "e.g. Japan"}
-                      onChange={(e) => setOverseasLocationInput(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addToCappedList("preferredWorkLocationOverseas", overseasLocationInput, 3); setOverseasLocationInput(""); } }}
-                      disabled={formData.preferredWorkLocationOverseas.length >= 3}
-                    />
-                    <button type="button" className="skill-add-btn" aria-label="Add overseas work location" onClick={() => { addToCappedList("preferredWorkLocationOverseas", overseasLocationInput, 3); setOverseasLocationInput(""); }} disabled={formData.preferredWorkLocationOverseas.length >= 3}><FaPlus /></button>
-                  </div>
-                  <datalist id="overseas-location-options">
-                    {COUNTRY_OPTIONS.map((c) => <option key={c} value={c} />)}
-                  </datalist>
+                  <PlaceCombobox
+                    kind="overseas"
+                    values={formData.preferredWorkLocationOverseas}
+                    atCap={formData.preferredWorkLocationOverseas.length >= 3}
+                    placeholder={formData.preferredWorkLocationOverseas.length >= 3 ? "Maximum of 3 reached" : "e.g. Japan"}
+                    disabled={formData.preferredWorkLocationOverseas.length >= 3}
+                    rowClassName="skills-input-row"
+                    addClassName="skill-add-btn"
+                    addLabel="Add overseas work location"
+                    onPick={(v) => addToCappedList("preferredWorkLocationOverseas", v, 3)}
+                  />
                   <div className="skills-tags-wrap">
                     {formData.preferredWorkLocationOverseas.map((loc) => (
                       <span key={loc} className="skill-tag"><CountryFlag country={loc} />{loc}
@@ -2106,9 +2058,11 @@ export default function EditProfile() {
                       <input
                         type="text"
                         placeholder="Street"
+                        aria-invalid={addressTextInvalid(formData.businessAddressStructured.street, placeIndex) ? "true" : "false"}
                         value={formData.businessAddressStructured.street}
                         onChange={(e) => handleNestedChange("businessAddressStructured", "street", e.target.value)}
                       />
+                      {addressTextInvalid(formData.businessAddressStructured.street, placeIndex) && <p className="pc-msg" role="alert">{t("places.addressInvalid")}</p>}
                       <LocationSelect
                         value={formData.businessAddressStructured}
                         onChange={(_loc, structured) => {
@@ -2267,9 +2221,11 @@ export default function EditProfile() {
                     <input
                       type="text"
                       placeholder="Street"
+                      aria-invalid={addressTextInvalid(formData.presentAddress.street, placeIndex) ? "true" : "false"}
                       value={formData.presentAddress.street}
                       onChange={(e) => handleNestedChange("presentAddress", "street", e.target.value)}
                     />
+                    {addressTextInvalid(formData.presentAddress.street, placeIndex) && <p className="pc-msg" role="alert">{t("places.addressInvalid")}</p>}
                     <LocationSelect
                       value={formData.presentAddress}
                       onChange={(_loc, structured) => {
@@ -2300,9 +2256,11 @@ export default function EditProfile() {
                     <input
                       type="text"
                       placeholder="Street"
+                      aria-invalid={addressTextInvalid(formData.permanentAddress.street, placeIndex) ? "true" : "false"}
                       value={formData.permanentAddress.street}
                       onChange={(e) => handleNestedChange("permanentAddress", "street", e.target.value)}
                     />
+                    {addressTextInvalid(formData.permanentAddress.street, placeIndex) && <p className="pc-msg" role="alert">{t("places.addressInvalid")}</p>}
                     <LocationSelect
                       value={formData.permanentAddress}
                       onChange={(_loc, structured) => {

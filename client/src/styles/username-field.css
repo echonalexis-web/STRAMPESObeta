@@ -1,0 +1,94 @@
+/* Registration username field: label row with info icon, status line, suggest button. */
+/* The row carries the label's bottom spacing, so the label and the icon share
+   one centre line (a global .form-group label margin would push the icon low). */
+.uf-labelrow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-bottom: 0.5rem;
+}
+
+.uf-labelrow label {
+  margin: 0;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.uf-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.uf-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.uf-suggest {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #16a34a;
+  border-radius: 8px;
+  background: #fff;
+  color: #166534;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.uf-suggest:hover:not(:disabled) {
+  background: #f0fdf4;
+}
+
+.uf-suggest:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+.uf-suggest:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* One compact line; the glyph plus text means state never relies on color. */
+.uf-status {
+  display: block;
+  min-height: 1.2em;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.uf-good {
+  color: #15803d;
+}
+
+.uf-bad {
+  color: #991b1b;
+}
+
+.uf-neutral {
+  color: #64748b;
+}
+
+@media (max-width: 420px) {
+  .uf-row {
+    flex-wrap: wrap;
+  }
+  .uf-suggest {
+    width: 100%;
+  }
+}
+
+/* No status to show: reserve no height, so the helper line sits close to the input. */
+.uf-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+.uf .su-hint {
+  margin-top: 6px;
+}

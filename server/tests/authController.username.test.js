@@ -161,7 +161,7 @@ describe("GET /username-available", () => {
     const res = await request(buildPublicApp()).get("/username-available").query({ u: "free_name" });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ available: true, normalized: "free_name" });
+    expect(res.body).toEqual({ available: true });
   });
 
   test("a taken candidate", async () => {

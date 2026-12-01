@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import PhoneInput from "../../components/PhoneInput";
 import { FieldError, FieldGroup } from "../../components/FormField";
+import TextAreaField from "../../components/TextAreaField";
 import { ariaFor, mapServerError } from "../../utils/formErrors";
 import { getEmployerStepErrors, employerReachability } from "../../utils/employerWizardSteps";
 import { AuthContext } from "../../context/AuthContext";
@@ -435,11 +436,16 @@ export default function EmployerOnboarding() {
               <input type="url" {...ariaFor(errors, "website")} placeholder="https://facebook.com/yourcompany" value={form.website} onChange={e => updateField("website", e.target.value)} disabled={saving} />
               <FieldError id="website" error={errors.website} />
             </label>
-            <label>Company Description *
-              <textarea className="onboarding-textarea" {...ariaFor(errors, "companyDescription")} placeholder="Briefly describe what your company does..." value={form.companyDescription} onChange={e => updateField("companyDescription", e.target.value.slice(0, 500))} disabled={saving} maxLength="500" />
-              <FieldError id="companyDescription" error={errors.companyDescription} />
-              <span className="onboarding-char-counter">{form.companyDescription.length} / 500 characters</span>
-            </label>
+            <TextAreaField
+              id="companyDescription"
+              label="Company Description"
+              required
+              placeholder="Briefly describe what your company does..."
+              value={form.companyDescription}
+              onChange={(e) => updateField("companyDescription", e.target.value)}
+              disabled={saving}
+              error={errors.companyDescription}
+            />
 
             <div className="onboarding-field-grid">
               <label>Owner / President Name <input type="text" value={form.ownerName} onChange={e => updateField("ownerName", e.target.value)} disabled={saving} /></label>

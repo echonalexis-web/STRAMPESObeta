@@ -1,4 +1,45 @@
 {
+  "userManual": {
+    "title": "STRAM-PESO User Manual",
+    "subtitle": "Step-by-step help for job seekers, employers and PESO staff.",
+    "open": "Open the User Manual",
+    "back": "Back to Settings",
+    "contents": "Contents",
+    "searchLabel": "Search the manual",
+    "searchPlaceholder": "Search the manual…",
+    "audienceLabel": "Show the manual for",
+    "audience": {
+      "all": "Everyone",
+      "public": "Guests",
+      "jobseeker": "Job seekers",
+      "employer": "Employers",
+      "admin": "PESO admins",
+      "superadmin": "Superadmins",
+      "signedIn": "Signed-in users"
+    },
+    "englishOnly": "The manual text is in English.",
+    "noResults": "No part of the manual matches \"{{query}}\".",
+    "backToTop": "Back to top",
+    "kicker": "Product guide",
+    "heroLead": "STRAM-PESO",
+    "heroKey": "User Manual",
+    "onThisPage": "On this page",
+    "phone": "Phone",
+    "desktop": "Desktop",
+    "comingSoon": "Screenshot coming soon",
+    "enlarge": "Enlarge screenshot: {{alt}}",
+    "closeImage": "Close enlarged screenshot",
+    "callout": {
+      "tip": "Tip",
+      "important": "Important",
+      "warning": "Warning",
+      "note": "Note"
+    },
+    "forWho": "For: {{who}}",
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps",
+    "linkToSection": "Link to section: {{title}}"
+  },
   "chatbot": {
     "title": "PESO Help",
     "automated": "Automated help",
@@ -242,7 +283,8 @@
       "adminTools": "Admin Tools",
       "about": "About STRAM PESO",
       "danger": "Account Deactivation",
-      "pesoHelp": "PESO Help"
+      "pesoHelp": "PESO Help",
+      "userManual": "User Manual"
     },
     "roles": {
       "jobseeker": "Job Seeker",
@@ -523,6 +565,9 @@
     "subnavTitle": "All settings",
     "pesoHelp": {
       "subtitle": "Ask the automated PESO Help on a full page."
+    },
+    "userManual": {
+      "subtitle": "Step-by-step guide to using STRAM PESO."
     }
   },
   "jobEditing": {
@@ -2666,12 +2711,55 @@
       "jobs": "jobs"
     }
   },
+  "jobPrefs": {
+    "title": "Preferred Work Arrangement",
+    "helper": "Optional. This helps match you with jobs that fit how you want to work. Skip it if you are open to anything.",
+    "jobType": "Job type",
+    "workSetup": "Work setup",
+    "workNature": {
+      "Onsite": "On-site",
+      "Remote": "Remote",
+      "Hybrid": "Hybrid"
+    }
+  },
+  "textArea": {
+    "counter": "{{count}}/{{max}}",
+    "nearLimit": "Approaching the character limit.",
+    "limitReached": "Character limit reached."
+  },
+  "places": {
+    "add": "Add",
+    "noMatch": "No matching place. Choose from the list.",
+    "found_one": "{{count}} place found",
+    "found_other": "{{count}} places found",
+    "duplicate": "You already added that place.",
+    "limit": "You have reached the limit.",
+    "addressInvalid": "Please enter a valid place name"
+  },
   "register": {
     "modeLabel": "How do you want to sign up?",
     "modeEmail": "Use email",
     "modeUsername": "Use username only",
     "usernameLabel": "Username",
     "usernameHint": "3 to 30 characters: letters, numbers, dots and underscores. You will use it to sign in.",
+    "usernameSuggest": "Suggest another",
+    "usernameSuggestHint": "Suggested from your name. You can change it.",
+    "usernameHintShort": "You will use it to sign in.",
+    "usernameHintNeutral": "Choose a username, or leave it for now.",
+    "usernameRulesButton": "Username rules",
+    "usernameRulesTitle": "Username rules",
+    "usernameLooksGood": "Looks good",
+    "usernameGoodAvailable": "Looks good and available",
+    "usernameRule": {
+      "length": "3 to 30 characters",
+      "chars": "Letters, numbers, dots and underscores only",
+      "edges": "Starts and ends with a letter or number",
+      "repeats": "No two dots or underscores in a row",
+      "digits": "Not numbers only",
+      "reserved": "Not a reserved word"
+    },
+    "usernameChecking": "Checking…",
+    "usernameTaken": "Already taken",
     "usernameOnlyNote": "You can add an email next. You need a verified email to apply for jobs, message employers and upload documents.",
     "passwordHint": "At least {{min}} characters, with upper and lower case letters, a number and a special character.",
     "createAccount": "Create account",
@@ -3317,7 +3405,7 @@
     "funFact": "Fun fact",
     "readMore": "Read more",
     "showLess": "Show less",
-    "seeProject": "See the project: {{title}}",
+    "seeProject": "See the project: {{title}}",
     "visitSite": "Visit site",
     "viewPost": "View post",
     "viewCredential": "View credential",

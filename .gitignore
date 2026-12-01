@@ -111,3 +111,9 @@ STRAM_PESO_REPORTS_PLAN.md
 
 # API and stress testing folder (local only: collection, JMeter plans, results)
 /tests/
+
+# Local tool output and black-box test material (contains throwaway test credentials; not part of the system)
+.playwright-mcp/
+BLACKBOXTEST.md
+BLACK_BOX_*.md
+System Testing Context.md

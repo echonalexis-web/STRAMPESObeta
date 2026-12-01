@@ -245,6 +245,8 @@ router.post(
 router.get(
   "/username-available",
   sensitiveOperationLimiter(positiveIntEnv("USERNAME_CHECK_LIMIT_PER_MIN", 60), 60 * 1000),
+  // Hourly per-IP cap on top of the per-minute one: limits walking the name space.
+  dbLimiter({ name: "username-available-ip", windowMs: 60 * 60 * 1000, max: 400, envName: "USERNAME_CHECK_LIMIT_PER_HOUR_IP" }),
   sanitizeQueryParams,
   checkUsernameAvailable
 );

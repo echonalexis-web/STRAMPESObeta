@@ -32,5 +32,6 @@ export const personSections = ({ user, profile } = {}) => {
   return { about, skills, work, place: placeOf(p), empty: !about && skills.length === 0 && work.length === 0 };
 };
 
-// "2019-06" and "2021-01" -> "2019-06 to 2021-01"; one end only -> that end; none -> "".
-export const jobDates = (job) => [job?.dateFrom, job?.dateTo].filter(Boolean).join(" to ");
+// "2019-06" and "2021-01" -> "2019-06 to 2021-01"; only an end -> that end; none -> "".
+// An entry with a start date and no end date is current work: it reads "to Present".
+export const jobDates = (job) => (job?.dateFrom ? [job.dateFrom, job.dateTo || "Present"] : [job?.dateTo]).filter(Boolean).join(" to ");

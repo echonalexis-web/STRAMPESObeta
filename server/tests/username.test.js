@@ -38,6 +38,8 @@ describe("validateFormat", () => {
     ["12a", true, "digits mixed with a letter"],
     ["admin", false, "reserved word"],
     ["ADMIN", false, "reserved word, case-insensitive"],
+    ["staff", false, "reserved word added with the suggestion feature"],
+    ["Moderator", false, "reserved word, mixed case"],
     ["me@example.com", false, "contains @"],
     ["Jo_hn.Doe99", true, "mixed case normalizes and passes"],
     ["а_b_c", false, "Cyrillic а look-alike — outside the ASCII charset"],

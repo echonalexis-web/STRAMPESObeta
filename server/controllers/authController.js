@@ -63,6 +63,9 @@ const { normalizeHeightUnit, normalizeWeightUnit } = require("../utils/unitField
 const SystemSettings = require("../models/SystemSettings");
 const ReservedUsername = require("../models/ReservedUsername");
 const usernameUtil = require("../utils/username");
+const { guardUserLocations } = require("../utils/locationGuard");
+const { guardPreferences } = require("../utils/preferenceGuard");
+const { guardProfileText } = require("../utils/profileTextGuard");
 const { scheduleIdOcr } = require("../services/idOcrService");
 
 // Suspension/ban appeal token lifetime, in days — configurable via
@@ -910,7 +913,7 @@ exports.checkUsernameAvailable = async (req, res) => {
       return res.json({ available: false, reason: format.error });
     }
     const available = await usernameUtil.isAvailable(format.normalized);
-    return res.json({ available, normalized: format.normalized });
+    return res.json({ available });
   } catch (error) {
     return sendError(res, error, "Could not check username availability");
   }
@@ -2152,6 +2155,22 @@ exports.updateProfile = async (req, res) => {
     // (POST /auth/email-change/request + /confirm), so any `email` in this
     // payload is ignored here.
     delete req.body.email;
+
+    // Places: only real places, and clean address text. Runs before anything is
+    // saved; unchanged (legacy) values are not revalidated.
+    const locationCheck = await guardUserLocations(req.body, userId, currentUser.role);
+    if (!locationCheck.ok) return res.status(400).json(locationCheck.error);
+    Object.assign(req.body, locationCheck.canonical);
+
+    // Job preferences: known values only, trimmed and de-duplicated.
+    const preferenceCheck = await guardPreferences(req.body, userId, currentUser.role);
+    if (!preferenceCheck.ok) return res.status(400).json(preferenceCheck.error);
+    Object.assign(req.body, preferenceCheck.canonical);
+
+    // About / company description: trimmed and capped at 500 characters.
+    const textCheck = await guardProfileText(req.body, userId);
+    if (!textCheck.ok) return res.status(400).json(textCheck.error);
+    Object.assign(req.body, textCheck.canonical);
 
     // ---- 2. Staff (admin / superadmin) password change ----
     // Same rules as changePassword: the shared policy, no reuse of the current

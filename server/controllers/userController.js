@@ -1,6 +1,9 @@
 const User = require("../models/User");
 const JobseekerProfile = require("../models/JobseekerProfile");
 const EmployerProfile = require("../models/EmployerProfile");
+const { guardUserLocations } = require("../utils/locationGuard");
+const { guardPreferences } = require("../utils/preferenceGuard");
+const { guardProfileText } = require("../utils/profileTextGuard");
 const bcrypt = require("bcryptjs");
 const authController = require("./authController");
 const { sendError } = require("../utils/sendError");
@@ -57,6 +60,21 @@ exports.completeOnboarding = async (req, res) => {
     const userId = req.user._id || req.user.id;
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
+
+    // Places: only real places and clean address text (see utils/locationGuard.js).
+    const locationCheck = await guardUserLocations(req.body, userId, user.role);
+    if (!locationCheck.ok) return res.status(400).json(locationCheck.error);
+    Object.assign(req.body, locationCheck.canonical);
+
+    // Job preferences: known values only, trimmed and de-duplicated.
+    const preferenceCheck = await guardPreferences(req.body, userId, user.role);
+    if (!preferenceCheck.ok) return res.status(400).json(preferenceCheck.error);
+    Object.assign(req.body, preferenceCheck.canonical);
+
+    // About / company description: trimmed and capped at 500 characters.
+    const textCheck = await guardProfileText(req.body, userId);
+    if (!textCheck.ok) return res.status(400).json(textCheck.error);
+    Object.assign(req.body, textCheck.canonical);
 
     // Age gate. The date of birth is set once and then locked: onboarding never
     // overwrites an existing value (and never writes null over it). A jobseeker

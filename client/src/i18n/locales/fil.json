@@ -1,4 +1,45 @@
 {
+  "userManual": {
+    "title": "Gabay sa Paggamit ng STRAM-PESO",
+    "subtitle": "Hakbang-hakbang na tulong para sa mga naghahanap ng trabaho, employer, at staff ng PESO.",
+    "open": "Buksan ang Gabay sa Paggamit",
+    "back": "Bumalik sa Settings",
+    "contents": "Nilalaman",
+    "searchLabel": "Hanapin sa gabay",
+    "searchPlaceholder": "Hanapin sa gabay…",
+    "audienceLabel": "Ipakita ang gabay para sa",
+    "audience": {
+      "all": "Lahat",
+      "public": "Mga bisita",
+      "jobseeker": "Mga naghahanap ng trabaho",
+      "employer": "Mga employer",
+      "admin": "Mga admin ng PESO",
+      "superadmin": "Mga superadmin",
+      "signedIn": "Mga naka-sign in"
+    },
+    "englishOnly": "Ang teksto ng gabay ay nasa Ingles.",
+    "noResults": "Walang bahagi ng gabay na tumutugma sa \"{{query}}\".",
+    "backToTop": "Bumalik sa itaas",
+    "kicker": "Gabay sa produkto",
+    "heroLead": "STRAM-PESO",
+    "heroKey": "Gabay sa Paggamit",
+    "onThisPage": "Sa pahinang ito",
+    "phone": "Telepono",
+    "desktop": "Kompyuter",
+    "comingSoon": "Paparating pa ang screenshot",
+    "enlarge": "Palakihin ang screenshot: {{alt}}",
+    "closeImage": "Isara ang pinalaking screenshot",
+    "callout": {
+      "tip": "Tip",
+      "important": "Mahalaga",
+      "warning": "Babala",
+      "note": "Paalala"
+    },
+    "forWho": "Para sa: {{who}}",
+    "stepCount_one": "{{count}} hakbang",
+    "stepCount_other": "{{count}} hakbang",
+    "linkToSection": "Link sa seksyon: {{title}}"
+  },
   "chatbot": {
     "title": "PESO Help",
     "automated": "Awtomatikong tulong",
@@ -242,7 +283,8 @@
       "adminTools": "Mga Admin Tool",
       "about": "Tungkol sa STRAM PESO",
       "danger": "Pag-deactivate ng Account",
-      "pesoHelp": "PESO Help"
+      "pesoHelp": "PESO Help",
+      "userManual": "Gabay sa Paggamit"
     },
     "roles": {
       "jobseeker": "Naghahanap ng Trabaho",
@@ -523,6 +565,9 @@
     "subnavTitle": "Lahat ng settings",
     "pesoHelp": {
       "subtitle": "Magtanong sa awtomatikong PESO Help sa buong pahina."
+    },
+    "userManual": {
+      "subtitle": "Hakbang-hakbang na gabay sa paggamit ng STRAM PESO."
     }
   },
   "jobEditing": {
@@ -2666,12 +2711,55 @@
       "jobs": "trabaho"
     }
   },
+  "jobPrefs": {
+    "title": "Gustong Uri ng Trabaho",
+    "helper": "Opsyonal. Nakakatulong ito para maitugma ka sa mga trabahong akma sa gusto mong paraan ng pagtatrabaho. Laktawan kung bukas ka sa kahit ano.",
+    "jobType": "Uri ng trabaho",
+    "workSetup": "Paraan ng pagtatrabaho",
+    "workNature": {
+      "Onsite": "Sa lugar ng trabaho",
+      "Remote": "Remote",
+      "Hybrid": "Hybrid"
+    }
+  },
+  "textArea": {
+    "counter": "{{count}}/{{max}}",
+    "nearLimit": "Malapit na sa limitasyon ng karakter.",
+    "limitReached": "Naabot na ang limitasyon ng karakter."
+  },
+  "places": {
+    "add": "Idagdag",
+    "noMatch": "Walang tugmang lugar. Pumili mula sa listahan.",
+    "found_one": "{{count}} lugar ang nahanap",
+    "found_other": "{{count}} lugar ang nahanap",
+    "duplicate": "Naidagdag mo na ang lugar na iyon.",
+    "limit": "Naabot mo na ang limitasyon.",
+    "addressInvalid": "Maglagay ng wastong pangalan ng lugar"
+  },
   "register": {
     "modeLabel": "Paano mo gustong mag-sign up?",
     "modeEmail": "Gamitin ang email",
     "modeUsername": "Username lang",
     "usernameLabel": "Username",
     "usernameHint": "3 hanggang 30 na karakter: mga letra, numero, tuldok at underscore. Ito ang gagamitin mo sa pag-sign in.",
+    "usernameSuggest": "Magmungkahi ng iba",
+    "usernameSuggestHint": "Iminungkahi mula sa pangalan mo. Maaari mo itong baguhin.",
+    "usernameHintShort": "Ito ang gagamitin mo sa pag-sign in.",
+    "usernameHintNeutral": "Pumili ng username, o iwan muna ito.",
+    "usernameRulesButton": "Mga patakaran sa username",
+    "usernameRulesTitle": "Mga patakaran sa username",
+    "usernameLooksGood": "Maayos",
+    "usernameGoodAvailable": "Maayos at magagamit",
+    "usernameRule": {
+      "length": "3 hanggang 30 na karakter",
+      "chars": "Mga letra, numero, tuldok at underscore lamang",
+      "edges": "Nagsisimula at nagtatapos sa letra o numero",
+      "repeats": "Walang dalawang tuldok o underscore na magkasunod",
+      "digits": "Hindi puro numero",
+      "reserved": "Hindi isang nakareserbang salita"
+    },
+    "usernameChecking": "Sinusuri…",
+    "usernameTaken": "Gamit na ito",
     "usernameOnlyNote": "Maaari kang magdagdag ng email sa susunod. Kailangan mo ng verified na email para mag-apply sa trabaho, mag-message sa employer at mag-upload ng dokumento.",
     "passwordHint": "Hindi bababa sa {{min}} na karakter, may malaki at maliit na letra, numero at special character.",
     "createAccount": "Gumawa ng account",
@@ -3317,7 +3405,7 @@
     "funFact": "Nakakatuwang katotohanan",
     "readMore": "Basahin pa",
     "showLess": "Ipakita nang mas kaunti",
-    "seeProject": "Tingnan ang proyekto: {{title}}",
+    "seeProject": "Tingnan ang proyekto: {{title}}",
     "visitSite": "Bisitahin ang site",
     "viewPost": "Tingnan ang post",
     "viewCredential": "Tingnan ang kredensyal",

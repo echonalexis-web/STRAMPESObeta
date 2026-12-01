@@ -212,7 +212,7 @@ describe("getArchivedJobs", () => {
 
 // ---------------------------------------------------------------------------
 describe("createJob", () => {
-  const good = { title: " Welder ", location: " Boac ", description: " Weld things " };
+  const good = { title: " Welder ", location: " Boac, Marinduque ", description: " Weld things " };
   const run = (b) => call(ctl.createJob, ereq({ body: b }));
   const created = () => JobVacancy.create.mockImplementation(async (d) => ({ _id: "j1", title: d.title, toObject: () => ({ ...d, _id: "j1" }) }));
   const arg = () => JobVacancy.create.mock.calls[0][0];
@@ -220,6 +220,25 @@ describe("createJob", () => {
   test.each([[{ ...good, title: "" }], [{ ...good, location: undefined }], [{ ...good, description: "" }]])("WB-EMP-15 missing required field %j is 400", async (b) => {
     expect((await run(b)).status).toBe(400);
     expect(JobVacancy.create).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["unknown place", "Banana Republic"],
+    ["vulgar text before a real place", "fuck, Boac, Marinduque"],
+    ["over-long value", `${"x".repeat(120)}, Boac, Marinduque`],
+    ["bare municipality without its province", "Boac"],
+  ])("job location: %s is rejected with a neutral field error and nothing is saved", async (_label, location) => {
+    const r = await run({ ...good, location });
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ code: "PLACE_INVALID", field: "location" });
+    expect(JSON.stringify(r.body)).not.toMatch(/fuck/i);
+    expect(JobVacancy.create).not.toHaveBeenCalled();
+  });
+
+  test("job location: a valid place (any case) is saved as the canonical label", async () => {
+    created();
+    expect((await run({ ...good, location: " BOAC, marinduque " })).status).toBe(201);
+    expect(arg().location).toBe("Boac, Marinduque");
   });
 
   test("WB-EMP-16 qualifications: JSON string parsed; invalid JSON and non-arrays are 400; object arrays pass", async () => {
@@ -297,7 +316,7 @@ describe("createJob", () => {
   test("WB-EMP-23 defaults and normalisation: trimmed text, Full-time, 1 slot, deadline date, industries de-duplicated, work nature whitelisted, active + owned", async () => {
     created();
     await run({ ...good, slots: "0", industry: [" IT ", "IT", "", "BPO"], workNature: "remote", applicationDeadline: "2030-01-01" });
-    expect(arg()).toMatchObject({ title: "Welder", location: "Boac", description: "Weld things", jobType: "Full-time", slots: 1, industry: ["IT", "BPO"], workNature: "remote", status: "active", isActive: true, employer: EMP });
+    expect(arg()).toMatchObject({ title: "Welder", location: "Boac, Marinduque", description: "Weld things", jobType: "Full-time", slots: 1, industry: ["IT", "BPO"], workNature: "remote", status: "active", isActive: true, employer: EMP });
     expect(arg().applicationDeadline).toBeInstanceOf(Date);
     JobVacancy.create.mockClear();
     await run({ ...good, slots: "5", jobType: "Part-time", industry: "IT", workNature: "anywhere" });
@@ -342,10 +361,16 @@ describe("updateJob / applyJobUpdate", () => {
   });
 
   test("WB-EMP-26 only whitelisted fields are assigned; unknown fields (e.g. employer, isFeatured) are ignored", async () => {
-    const { job } = await run({ title: "New", location: "L", description: "D", jobType: "Part-time", slots: 3, applicationDeadline: "2030-01-01", employer: "hijack", isFeatured: true });
-    expect(job).toMatchObject({ title: "New", location: "L", description: "D", jobType: "Part-time", slots: 3, employer: EMP });
+    const { job } = await run({ title: "New", location: "Gasan, Marinduque", description: "D", jobType: "Part-time", slots: 3, applicationDeadline: "2030-01-01", employer: "hijack", isFeatured: true });
+    expect(job).toMatchObject({ title: "New", location: "Gasan, Marinduque", description: "D", jobType: "Part-time", slots: 3, employer: EMP });
     expect(job.isFeatured).toBeUndefined();
     expect(job.updatedAt).toBeInstanceOf(Date);
+  });
+
+  test("job location on update: an unknown place is rejected", async () => {
+    const bad = await run({ location: "Banana Republic" });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ code: "PLACE_INVALID", field: "location" });
   });
 
   test("WB-EMP-27 qualifications: invalid JSON / non-array / >8 skills are 400; valid are normalised with order", async () => {

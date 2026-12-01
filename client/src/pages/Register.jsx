@@ -1,4 +1,4 @@
-﻿import { useState, useContext, useEffect } from "react";
+﻿import { useState, useContext, useEffect, useMemo } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
@@ -7,8 +7,11 @@ import TermsConsentModal from "../components/TermsConsentModal";
 import PasswordField from "../components/PasswordField";
 import { useToast } from "../components/feedback/context";
 import RegistrationLayout from "../components/RegistrationLayout";
-import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
-import { FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
+import UsernameField from "../components/UsernameField";
+import { useUsernameField } from "../hooks/useUsernameField";
+import { personUsernameCandidates } from "../utils/usernameSuggest";
+import { isUsernameFormatValid } from "../utils/usernameRules";
+import { FaEnvelope, FaLock, FaUserPlus } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import DobPrompt from "../components/DobPrompt";
 import { checkDobInput, getManilaTodayISO } from "../utils/age";
@@ -116,7 +119,6 @@ export default function Register() {
     email: "",
     dateOfBirth: "",
     password: "",
-    username: "",
   });
   // Terms are accepted in TermsConsentModal, opened by "Create Account" once
   // the form is valid (and by the Google button), not with a checkbox.
@@ -124,7 +126,13 @@ export default function Register() {
   // Optional — leaving it blank gets an auto-suggested one instead (see
   // authController.register). Live-checked the same way Settings' own
   // username editor does, against the same public, rate-limited endpoint.
-  const usernameCheck = useUsernameAvailability(formData.username, { enabled: true });
+  const usernameCandidates = useMemo(
+    () => personUsernameCandidates({ firstName: formData.firstName, surname: formData.surname, middleName: formData.middleName }),
+    [formData.firstName, formData.surname, formData.middleName]
+  );
+  const usernameField = useUsernameField(usernameCandidates);
+  const [usernameServerError, setUsernameServerError] = useState("");
+  const usernameFormatBad = Boolean(usernameField.value.trim()) && !isUsernameFormatValid(usernameField.value);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState([]);
@@ -247,7 +255,7 @@ export default function Register() {
     const passwordValidationErrors = usernameMode
       ? passwordProblems({
           password: formData.password,
-          username: formData.username,
+          username: usernameField.value,
           dateOfBirth: formData.dateOfBirth,
           usernameOnly: true,
         }).map((key) => t(`password.${key}`))
@@ -278,12 +286,16 @@ export default function Register() {
     // AND the live check already came back negative. The server re-checks
     // regardless (the authority here), this just avoids a pointless round
     // trip when the client already knows the answer.
-    if (usernameMode && formData.username.trim().length < 3) {
+    if (usernameMode && usernameField.value.trim().length < 3) {
       showError(t("errors.codes.USERNAME_INVALID"));
       return;
     }
-    if (formData.username.trim() && usernameCheck.status === "unavailable") {
-      showError(usernameCheck.message || "That username is already taken.");
+    if (usernameFormatBad) {
+      showError(t("errors.codes.USERNAME_INVALID"));
+      return;
+    }
+    if (usernameField.value.trim() && usernameField.availability.status === "unavailable") {
+      showError(usernameField.availability.message || "That username is already taken.");
       return;
     }
 
@@ -315,7 +327,7 @@ export default function Register() {
           suffix,
           dateOfBirth: formData.dateOfBirth,
           password: formData.password,
-          username: formData.username.trim(),
+          username: usernameField.value.trim(),
           formToken: signupToken,
           website: honeypot,
         });
@@ -338,7 +350,7 @@ export default function Register() {
         dateOfBirth: formData.dateOfBirth,
         password: formData.password,
         role: "employee",
-        username: formData.username.trim(),
+        username: usernameField.value.trim(),
       });
 
       // register() deliberately returns no session token: the account is
@@ -350,7 +362,8 @@ export default function Register() {
           "Account created! We've sent a verification link to your email — verify it, then log in."
       );
       setDevVerifyUrl(registerResponse.devVerifyUrl || "");
-      setFormData({ surname: "", firstName: "", middleName: "", suffix: "", email: "", dateOfBirth: "", password: "", username: "" });
+      setFormData({ surname: "", firstName: "", middleName: "", suffix: "", email: "", dateOfBirth: "", password: "" });
+      usernameField.reset();
       setTouched({});
       setTimeout(() => navigate("/login"), 4000);
     } catch (err) {
@@ -362,6 +375,7 @@ export default function Register() {
       }
       // The token is single-purpose: ask for a fresh one after any username-mode failure.
       if (usernameMode) refreshSignupToken();
+      if (err?.response?.data?.field === "username") setUsernameServerError(err.response.data.message || "");
       showError(translateErrorCode(err?.response?.data?.code) || formatApiError(err, "Registration failed"));
     } finally {
       setLoading(false);
@@ -447,7 +461,7 @@ export default function Register() {
   const displayedPasswordErrors = usernameMode
     ? passwordProblems({
         password: formData.password,
-        username: formData.username,
+        username: usernameField.value,
         dateOfBirth: formData.dateOfBirth,
         usernameOnly: true,
       }).map((key) => t(`password.${key}`))
@@ -616,36 +630,16 @@ export default function Register() {
           <span id="dateOfBirth-hint" className="optional-label">{t("ageGate.registerHint")}</span>
         </div>
 
-        <div className="form-group">
-          <label htmlFor="username">
-            {usernameMode ? t("register.usernameLabel") : <>Username <span className="optional-label">(optional)</span></>}
-          </label>
-          <div className="auth-input-wrap">
-            <FaAt className="auth-input-icon" aria-hidden="true" />
-            <input
-              id="username"
-              type="text"
-              name="username"
-              placeholder={usernameMode ? t("register.usernameLabel") : "A second way to sign in"}
-              required={usernameMode}
-              value={formData.username}
-              onChange={handleChange}
-              disabled={loading}
-              autoComplete="username"
-              maxLength={30}
-            />
-          </div>
-          {usernameCheck.status === "checking" && (
-            <span className="password-valid" style={{ color: "#64748b" }}>Checking…</span>
-          )}
-          {usernameCheck.status === "available" && (
-            <span className="password-valid">✓ That username is available</span>
-          )}
-          {usernameCheck.status === "unavailable" && (
-            <span className="password-error">{usernameCheck.message}</span>
-          )}
-          {usernameMode && <span className="su-hint">{t("register.usernameHint")}</span>}
-        </div>
+          <UsernameField
+            field={usernameField}
+            label={usernameMode ? t("register.usernameLabel") : <>Username <span className="optional-label">(optional)</span></>}
+            placeholder={t("register.usernameLabel")}
+            required={usernameMode}
+            disabled={loading}
+            serverError={usernameServerError}
+            onInput={() => setUsernameServerError("")}
+            hint={usernameMode ? t("register.usernameHintShort") : t("register.usernameHintNeutral")}
+          />
 
         <div className="form-group">
           <label htmlFor="password">Password</label>
@@ -704,7 +698,7 @@ export default function Register() {
           </>
         )}
 
-        <button type="submit" className="auth-button" disabled={loading}>
+        <button type="submit" className="auth-button" disabled={loading || usernameFormatBad}>
           <FaUserPlus aria-hidden="true" />
           {loading
             ? usernameMode

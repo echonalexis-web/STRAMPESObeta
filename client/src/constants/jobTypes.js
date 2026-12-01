@@ -24,3 +24,7 @@ export const JOB_TYPES_FOR_VACANCY = [...JOB_TYPES, "Remote"].sort((a, b) => a.l
 // Display-only relabeling — the submitted/stored value stays exactly the
 // enum string above, only the chip text changes.
 export const JOB_TYPE_LABELS = { Contract: "Contractual" };
+
+// Preferred work setup. Matches JobseekerProfile.preferredWorkNature's enum
+// exactly (server/models/JobseekerProfile.js); shared by onboarding and Edit profile.
+export const WORK_NATURE_OPTIONS = ["Onsite", "Remote", "Hybrid"];

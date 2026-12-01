@@ -1,0 +1,15 @@
+/* PreferencePills: a plain fieldset, 44px touch targets, wraps at narrow widths. */
+.pp {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pp > legend {
+  padding: 0;
+}
+
+.pp .pp-pill {
+  min-height: 44px;
+}

@@ -1,4 +1,4 @@
-import { useState, useContext } from "react";
+import { useState, useContext, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { authAPI } from "../services/api";
@@ -8,8 +8,11 @@ import PasswordField from "../components/PasswordField";
 import { useTranslation } from "react-i18next";
 import { useToast } from "../components/feedback/context";
 import RegistrationLayout from "../components/RegistrationLayout";
-import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
-import { FaEnvelope, FaLock, FaAt, FaUserPlus } from "react-icons/fa";
+import UsernameField from "../components/UsernameField";
+import { useUsernameField } from "../hooks/useUsernameField";
+import { businessUsernameCandidates } from "../utils/usernameSuggest";
+import { isUsernameFormatValid } from "../utils/usernameRules";
+import { FaEnvelope, FaLock, FaUserPlus } from "react-icons/fa";
 import { clearSession } from "../utils/authStorage";
 
 const normalizeRole = (role) => (role === "employee" || role === "resident" ? "jobseeker" : role);
@@ -89,10 +92,12 @@ export default function EmployerRegister() {
     name: "",
     email: "",
     password: "",
-    username: "",
   });
-  // Optional — see Register.jsx's matching comment.
-  const usernameCheck = useUsernameAvailability(formData.username, { enabled: true });
+  // Optional. Suggested from the business name; see Register.jsx's matching comment.
+  const usernameCandidates = useMemo(() => businessUsernameCandidates(formData.name), [formData.name]);
+  const usernameField = useUsernameField(usernameCandidates);
+  const [usernameServerError, setUsernameServerError] = useState("");
+  const usernameFormatBad = Boolean(usernameField.value.trim()) && !isUsernameFormatValid(usernameField.value);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [devVerifyUrl, setDevVerifyUrl] = useState("");
@@ -185,8 +190,12 @@ export default function EmployerRegister() {
     }
 
     // Optional field — see Register.jsx's matching comment.
-    if (formData.username.trim() && usernameCheck.status === "unavailable") {
-      showError(usernameCheck.message || "That username is already taken.");
+    if (usernameFormatBad) {
+      showError(t("errors.codes.USERNAME_INVALID"));
+      return;
+    }
+    if (usernameField.value.trim() && usernameField.availability.status === "unavailable") {
+      showError(usernameField.availability.message || "That username is already taken.");
       return;
     }
 
@@ -211,7 +220,7 @@ export default function EmployerRegister() {
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         password: formData.password,
-        username: formData.username.trim(),
+        username: usernameField.value.trim(),
       };
 
       const response = await authAPI.registerEmployer(trimmedData);
@@ -223,15 +232,16 @@ export default function EmployerRegister() {
           name: "",
           email: "",
           password: "",
-          username: "",
         });
         setTouched({});
+        usernameField.reset();
         setTimeout(() => {
           navigate("/login");
         }, 2500);
       }
     } catch (err) {
       console.error("Registration error:", err);
+      if (err?.response?.data?.field === "username") setUsernameServerError(err.response.data.message || "");
       showError(formatApiError(err, "Registration failed. Please try again."));
     } finally {
       setLoading(false);
@@ -354,33 +364,15 @@ export default function EmployerRegister() {
             />
           </div>
         </div>
-
-        <div className="form-group">
-          <label htmlFor="username">Username <span className="optional-label">(optional)</span></label>
-          <div className="auth-input-wrap">
-            <FaAt className="auth-input-icon" aria-hidden="true" />
-            <input
-              id="username"
-              type="text"
-              name="username"
-              placeholder="A second way to sign in"
-              value={formData.username}
-              onChange={handleChange}
-              disabled={loading}
-              autoComplete="username"
-              maxLength={30}
-            />
-          </div>
-          {usernameCheck.status === "checking" && (
-            <span className="password-valid" style={{ color: "#64748b" }}>Checking…</span>
-          )}
-          {usernameCheck.status === "available" && (
-            <span className="password-valid">✓ That username is available</span>
-          )}
-          {usernameCheck.status === "unavailable" && (
-            <span className="password-error">{usernameCheck.message}</span>
-          )}
-        </div>
+        <UsernameField
+          field={usernameField}
+          label={<>Username <span className="optional-label">(optional)</span></>}
+          placeholder={t("register.usernameLabel")}
+          disabled={loading}
+          serverError={usernameServerError}
+          onInput={() => setUsernameServerError("")}
+          hint={t("register.usernameHintNeutral")}
+        />
 
         <div className="form-group">
           <label htmlFor="password">Password</label>
@@ -426,7 +418,7 @@ export default function EmployerRegister() {
           <span>{t("ageGate.employerAttest")}</span>
         </label>
 
-        <button type="submit" className="auth-button" disabled={loading || !confirmedAdult}>
+        <button type="submit" className="auth-button" disabled={loading || !confirmedAdult || usernameFormatBad}>
           <FaUserPlus aria-hidden="true" />
           {loading ? "Creating Account..." : "Create Employer Account"}
         </button>

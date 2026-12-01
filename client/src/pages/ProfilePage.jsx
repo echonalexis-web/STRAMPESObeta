@@ -1272,7 +1272,7 @@ export default function ProfilePage({ isAdminView = false, isEmployerView = fals
                       <div className="rd2-tl-body">
                         <div className="rd2-tl-head">
                           <strong>{entry.position || "Position"}</strong>
-                          <span>{formatMonthYear(entry.dateFrom)} – {entry.status === "present" ? "Present" : formatMonthYear(entry.dateTo)}</span>
+                          <span>{formatMonthYear(entry.dateFrom)} – {entry.status === "present" || !entry.dateTo ? "Present" : formatMonthYear(entry.dateTo)}</span>
                         </div>
                         <p>{entry.companyName}{entry.address ? ` · ${entry.address}` : ""}</p>
                       </div>

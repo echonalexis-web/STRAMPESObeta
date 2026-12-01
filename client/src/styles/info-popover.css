@@ -1,0 +1,80 @@
+/* InfoPopover: info icon button + floating reference panel. */
+.ip {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 18px outlined icon + 13px padding = 44px tap target. The negative margins
+   cancel the padding, so the visible icon sits 8px after the label and the
+   button adds no height to the row. */
+.ip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: -13px -13px -13px -5px;
+  padding: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #64748b;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ip-btn:hover,
+.ip-btn[aria-expanded="true"] {
+  background: rgba(22, 163, 74, 0.1);
+  color: #166534;
+}
+
+.ip-btn:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 0;
+  color: #166534;
+}
+
+.ip-panel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1100;
+  width: min(20rem, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}
+
+.ip-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ip-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ip-panel {
+    animation: ip-in 120ms ease-out;
+  }
+  @keyframes ip-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

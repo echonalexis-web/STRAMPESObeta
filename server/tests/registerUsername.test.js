@@ -146,6 +146,15 @@ describe("POST /register — username choice", () => {
     expect(User.create).not.toHaveBeenCalled();
   });
 
+  test.each(["admin", "Staff", "SUPPORT"])("reserved username %s is rejected before any account is created", async (name) => {
+    const res = await request(buildApp()).post("/register").send({ ...basePayload, username: name });
+
+    expect(res.status).toBe(400);
+    expect(res.body.field).toBe("username");
+    expect(res.body.message).toMatch(/reserved/i);
+    expect(User.create).not.toHaveBeenCalled();
+  });
+
   test("a race where the username is taken between the check and creation surfaces the right field, not 'email exists'", async () => {
     // isAvailable() said it was free (existingUserForUsername stays null);
     // the database's own unique index is what actually catches the race.
@@ -210,6 +219,17 @@ describe("POST /register/employer — username choice", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.field).toBe("username");
+    expect(User.create).not.toHaveBeenCalled();
+  });
+
+  test.each(["admin", "Staff", "SUPPORT"])("reserved username %s is rejected for an employer too", async (name) => {
+    const res = await request(buildApp())
+      .post("/register/employer")
+      .send({ ...basePayload, username: name });
+
+    expect(res.status).toBe(400);
+    expect(res.body.field).toBe("username");
+    expect(res.body.message).toMatch(/reserved/i);
     expect(User.create).not.toHaveBeenCalled();
   });
 });
