@@ -180,36 +180,36 @@ export default function Home() {
             <div className="how-it-works-v2-steps">
               <div className="how-it-works-v2-step-card">
                 <div className="how-it-works-v2-step-number">1</div>
-                <h3 className="how-it-works-v2-step-title">Register</h3>
-                <p className="how-it-works-v2-step-description">Create an account as a job seeker or employer.</p>
+                <h3 className="how-it-works-v2-step-title">Create your profile</h3>
+                <p className="how-it-works-v2-step-description">Sign up, then fill in your details and job preferences once. Build a clean resume in the Resume Studio.</p>
               </div>
               <div className="how-it-works-v2-step-card">
                 <div className="how-it-works-v2-step-number">2</div>
-                <h3 className="how-it-works-v2-step-title">Login</h3>
-                <p className="how-it-works-v2-step-description">Sign in with your credentials.</p>
+                <h3 className="how-it-works-v2-step-title">Find and apply</h3>
+                <p className="how-it-works-v2-step-description">Filter jobs by location, type, or salary, see your match score, apply online, and track each application's status.</p>
               </div>
               <div className="how-it-works-v2-step-card">
                 <div className="how-it-works-v2-step-number">3</div>
-                <h3 className="how-it-works-v2-step-title">Apply</h3>
-                <p className="how-it-works-v2-step-description">Upload your resume and submit applications.</p>
+                <h3 className="how-it-works-v2-step-title">Employers post and hire</h3>
+                <p className="how-it-works-v2-step-description">Once PESO verifies their business, employers post vacancies, shortlist applicants ranked by match, and message them.</p>
               </div>
               <div className="how-it-works-v2-step-card">
                 <div className="how-it-works-v2-step-number">4</div>
-                <h3 className="how-it-works-v2-step-title">Manage</h3>
-                <p className="how-it-works-v2-step-description">Employers review applicants and admins monitor analytics.</p>
+                <h3 className="how-it-works-v2-step-title">PESO oversees</h3>
+                <p className="how-it-works-v2-step-description">PESO staff verify employers, monitor postings, run SPES, publish news, and review reports.</p>
               </div>
             </div>
             <div className="how-it-works-v2-video-wrapper">
               <div className="how-it-works-v2-video-card">
-                {/* Placeholder: put the how-it-works video here (an <iframe className="how-it-works-v2-video">) when it is ready. */}
-                <div className="how-it-works-v2-video-empty" role="status">
-                  <svg className="how-it-works-v2-video-empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                    <path d="M10 8.5v7l6-3.5z" fill="currentColor" />
-                  </svg>
-                  <p className="how-it-works-v2-video-empty-title">Video coming soon</p>
-                  <p className="how-it-works-v2-video-empty-text">A short walkthrough of how Trabaho Mandin works will be shown here.</p>
-                </div>
+                <iframe
+                  className="how-it-works-v2-video"
+                  src="https://www.youtube.com/embed/iZaOfTn97b0"
+                  title="STRAM-PESO Walkthrough: Online Jobs and Applicant Management for LMD-PESO Marinduque"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  loading="lazy"
+                  allowFullScreen
+                ></iframe>
               </div>
             </div>
           </div>
