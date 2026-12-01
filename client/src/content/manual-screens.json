@@ -38,9 +38,9 @@
         {
           "device": "phone",
           "file": "backup-codes-phone.webp",
-          "path": "/dashboard",
-          "alt": "Save your backup codes: the STRAM-PESO page at /dashboard, on a phone",
-          "note": "Shown right after sign-up"
+          "path": "/onboarding",
+          "alt": "Save your backup codes: the STRAM-PESO page at /onboarding, on a phone",
+          "note": "Shown right after a username-only sign-up"
         }
       ]
     },
@@ -49,8 +49,9 @@
         {
           "device": "phone",
           "file": "confirm-email-phone.webp",
-          "path": "/verify-email",
-          "alt": "Confirm your email: the STRAM-PESO page at /verify-email, on a phone"
+          "path": "/dashboard",
+          "alt": "Confirm your email: the STRAM-PESO page at /dashboard, on a phone",
+          "note": "Add your email dialog (sends a 6-digit code)"
         }
       ]
     },

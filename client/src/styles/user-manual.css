@@ -533,6 +533,11 @@
 }
 
 @media print {
+  /* username-signup.css hides every element when printing (backup-codes card); undo it here. */
+  .umn, .umn * { visibility: visible; }
+  /* Flex containers do not split across printed pages: stack them as blocks. */
+  .umn__col, .umn-layout, .umn-content, .umn-part, .umn-step { display: block !important; }
+  .umn-hero__inner { display: block; }
   .umn { padding-top: 0; background: #fff; }
   .umn-hero { color: #000; background: #fff; }
   .umn .umn-hero h1, .umn-hero__key, .umn-hero__text > p { color: #000; }
