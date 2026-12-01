@@ -82,12 +82,12 @@ body.app-with-sidebar {
 }
 
 .nav-logo-icon {
-  width: 42px;
+  width: 56px;
   height: 42px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -97,7 +97,7 @@ body.app-with-sidebar {
 .nav-logo-icon img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .nav-logo-text {
@@ -369,11 +369,11 @@ body.app-with-sidebar {
 }
 
 .auth-sidebar-logo .nav-logo-icon {
-  width: 38px;
+  width: 50px;
   height: 38px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .auth-sidebar-logo .nav-logo-text {
@@ -847,12 +847,12 @@ body.app-with-sidebar {
 }
 
 .mobile-menu-brand-icon {
-  width: 42px;
+  width: 56px;
   height: 42px;
-  border-radius: 50%;
-  background: #ffffff;
-  padding: 2px;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
   flex-shrink: 0;
 }
 
@@ -1358,11 +1358,11 @@ body.app-with-sidebar {
   }
 
   .auth-sidebar-logo .nav-logo-icon {
-    width: 28px;
+    width: 37px;
     height: 28px;
-    border-radius: 50%;
-    overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    border-radius: 0;
+    overflow: visible;
+    box-shadow: none;
     flex-shrink: 0;
   }
 
@@ -1428,7 +1428,7 @@ body.app-with-sidebar {
   }
 
   .nav-logo-icon {
-    width: 36px;
+    width: 48px;
     height: 36px;
   }
 

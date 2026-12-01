@@ -32,7 +32,7 @@ import { useNavbarStylePreference } from "../hooks/useNavbarStylePreference";
 import { isStudioPath, useVisitSidebarStyle } from "../hooks/useVisitSidebarStyle";
 import { canViewJobs as canViewJobsAge, isJobVacancyEligibleAge } from "../utils/age";
 import "../styles/navbar.css";
-import pesoLogo from "../assets/images/peso-logo.png";
+import brandLogo from "../assets/images/strampeso-updated-logo.png";
 import PublicNavbar from "./PublicNavbar";
 import NavCollapsibleGroup from "./NavCollapsibleGroup";
 import EmployerAvatar from "./EmployerAvatar";
@@ -616,7 +616,7 @@ export default function Navbar() {
         <div className="auth-sidebar-top">
           <Link to={getDefaultRouteByRole(userRole)} className="nav-logo-section auth-sidebar-logo">
             <div className="nav-logo-icon">
-              <img src={pesoLogo} alt="PESO Marinduque Logo" />
+              <img src={brandLogo} alt="STRAM-PESO logo" />
             </div>
             <span className="nav-logo-text">{t("common.appName")}</span>
           </Link>
@@ -849,7 +849,7 @@ export default function Navbar() {
             >
               <Link to={getDefaultRouteByRole(userRole)} className="mobile-menu-brand" onClick={closeMobileMenu}>
                 <span className="mobile-menu-brand-icon">
-                  <img src={pesoLogo} alt="PESO Marinduque Logo" />
+                  <img src={brandLogo} alt="STRAM-PESO logo" />
                 </span>
                 <span className="mobile-menu-brand-text">{t("common.appName")}</span>
               </Link>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FaArrowRight, FaBars, FaBuilding, FaChevronDown, FaRegUser, FaTimes } from "react-icons/fa";
-import pesoLogo from "../assets/images/peso-logo.png";
+import brandLogo from "../assets/images/strampeso-updated-logo.png";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "../styles/public-navbar.css";
 
@@ -123,7 +123,7 @@ export default function PublicNavbar({ action = null }) {
       <nav className="public-navbar" aria-label={t("publicNavbar.navigation")}>
         <div className="public-nav-inner">
           <div className="public-nav-brand">
-            <img src={pesoLogo} alt="" width="46" height="46" />
+            <img src={brandLogo} alt="" width="61" height="46" />
             <span><strong>{t("common.appName")}</strong><small>Marinduque</small></span>
           </div>
           {action.to ? (
@@ -140,7 +140,7 @@ export default function PublicNavbar({ action = null }) {
     <nav className="public-navbar" ref={navRef} aria-label={t("publicNavbar.navigation")}>
       <div className="public-nav-inner">
         <Link to="/" className="public-nav-brand" ref={brandRef} onClick={closePanels}>
-          <img src={pesoLogo} alt="" width="46" height="46" />
+          <img src={brandLogo} alt="" width="61" height="46" />
           <span><strong>{t("common.appName")}</strong><small>Marinduque</small></span>
         </Link>
 

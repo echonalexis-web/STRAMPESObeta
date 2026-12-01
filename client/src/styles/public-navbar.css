@@ -19,7 +19,7 @@
 .public-navbar :is(a, button):focus-visible { outline: 3px solid var(--ds-gold); outline-offset: 3px; }
 .public-nav-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); width: 100%; max-width: 1550px; height: 70px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 .public-nav-brand { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: var(--ds-tap); color: #fff; border-radius: var(--ds-radius-sm); }
-.public-nav-brand img { width: 38px; height: 38px; flex-shrink: 0; object-fit: contain; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #ffffff12; }
+.public-nav-brand img { width: 51px; height: 38px; flex-shrink: 0; object-fit: contain; }
 .public-nav-brand strong { display: block; color: #fff; font: 800 var(--ds-text-lg)/1.35 var(--ds-font-display); letter-spacing: -.025em; }
 .public-nav-brand small { display: block; font-size: var(--ds-text-xs); line-height: 1.4; color: #c5dfce; letter-spacing: .2em; text-transform: uppercase; }
 .public-nav-desktop { display: none; }
@@ -92,7 +92,7 @@ body:has(.public-navbar) #available-jobs { scroll-margin-top: 85px; }
 @media (min-width: 1101px) {
   .public-nav-inner { gap: 24px; padding: 0 28px; }
   .public-nav-brand { gap: 12px; flex-shrink: 0; }
-  .public-nav-brand img { width: 46px; height: 46px; }
+  .public-nav-brand img { width: 61px; height: 46px; }
   .public-nav-brand strong { font-size: 21px; }
   .public-nav-desktop { display: flex; align-items: center; gap: 26px; }
   .public-nav-desktop .public-nav-link[aria-current="page"]::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background: var(--ds-gold); border-radius: 2px; }
