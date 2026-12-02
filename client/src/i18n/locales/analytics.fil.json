@@ -503,6 +503,13 @@
       "select": "I-filter ayon sa {{name}}",
       "clear": "Alisin ang filter na {{name}}"
     },
+    "summaryPdf": {
+      "button": "I-download ang buod na ulat (PDF)",
+      "busy": "Inihahanda ang PDF…",
+      "hint": "Isang dokumentong buod ng pahinang Analytics para sa panahon at munisipalidad sa itaas.",
+      "done": "Na-download na ang buod na ulat.",
+      "error": "Hindi nagawa ang buod na ulat. Suriin ang mga filter at subukan muli."
+    },
     "generator": {
       "scopeIntro": "Gumagamit ng filter sa itaas: {{scope}}.",
       "sectionTitle": "Bumuo ng ulat",

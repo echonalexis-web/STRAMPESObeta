@@ -503,6 +503,13 @@
       "select": "Filter by {{name}}",
       "clear": "Clear the {{name}} filter"
     },
+    "summaryPdf": {
+      "button": "Download summary report (PDF)",
+      "busy": "Preparing the PDF…",
+      "hint": "A one-document summary of the Analytics page for the period and municipality above.",
+      "done": "Summary report downloaded.",
+      "error": "The summary report could not be created. Check the filters and try again."
+    },
     "generator": {
       "scopeIntro": "Uses the filter bar above: {{scope}}.",
       "sectionTitle": "Generate a report",

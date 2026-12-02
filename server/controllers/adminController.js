@@ -19,6 +19,7 @@ const { buildInsights } = require("../services/userInsightsService");
 const { buildDirectoryQuery } = require("../utils/userDirectoryQuery");
 const { getDirectoryCounts, getRowDetails } = require("../services/userDirectoryService");
 const { toCsv } = require("../utils/csv");
+const { exportFileName, formatManilaDate } = require("../services/exports/exportKit");
 const {
   MUNICIPALITY_LABELS,
   escapeRegExp,
@@ -210,7 +211,9 @@ exports.exportUsersCsv = async (req, res) => {
     }));
 
     res.set("Content-Type", "text/csv; charset=utf-8");
-    res.set("Content-Disposition", `attachment; filename="users-${new Date().toISOString().slice(0, 10)}.csv"`);
+    // STRAMPESO_Users_<scope>_<date>.csv: a user list has no period, so the generated day stands in.
+    const userScope = { employer: "Employers", jobseeker: "Jobseekers" }[String(req.query.role || "")] || "All";
+    res.set("Content-Disposition", `attachment; filename="${exportFileName({ report: "Users", scope: userScope, from: formatManilaDate(new Date()), ext: "csv" })}"`);
     res.set("Cache-Control", "no-store");
     return res.send(csv);
   } catch (error) {

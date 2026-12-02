@@ -45,8 +45,8 @@ describe("audit summary", () => {
     }));
     const result = await service.generateReport(SUPER, { dataset: "audit_summary", params, purpose: "Annual oversight review" }, { now: NOW });
     const csv = text(result);
-    expect(csv).toContain('"Month","Category","Severity","Count"');
-    expect(csv).toContain('"2026-10","auth","info","120"');
+    expect(csv).toContain("Month,Category,Severity,Count");
+    expect(csv).toContain("2026-10,auth,info,120");
     const pipeline = JSON.stringify(AuditLog.aggregate.mock.calls[0][0]);
     expect(pipeline).not.toMatch(/actorId|ipAddress|userAgent|metadata/);
     expect(result.recordCount).toBe(2);
@@ -64,8 +64,8 @@ describe("verification activity", () => {
       .mockImplementationOnce(() => ({ option: () => Promise.resolve([{ _id: "2026-10", reviewed: 6, verified: 4, rejected: 2, turnaroundMs: 3 * 86400000 }]) }));
     const result = await service.generateReport(SUPER, { dataset: "verification_activity", params }, { now: NOW });
     const csv = text(result);
-    expect(csv).toContain('"2026-09","5","0","0","0",""');
-    expect(csv).toContain('"2026-10","7","6","4","2","3"');
+    expect(csv).toContain("2026-09,5,0,0,0,\r\n");
+    expect(csv).toContain("2026-10,7,6,4,2,3");
     expect(JSON.stringify(User.aggregate.mock.calls)).not.toMatch(/businessPermitUrl|registrationDocUrl|verificationNote/);
   });
 });

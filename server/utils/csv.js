@@ -1,21 +1,12 @@
-// Minimal CSV writer for exports. Quotes every field, doubles embedded quotes,
-// and neutralizes spreadsheet formula injection: a value that starts with
-// = + - @ (or a tab / carriage return) is prefixed with an apostrophe so Excel
-// and Sheets read it as text, not a formula.
-const FORMULA_START = /^[=+\-@\t\r]/;
+// Minimal CSV writer for exports; the rules live in services/exports/exportKit.js so every CSV in the
+// system behaves the same: UTF-8 BOM (Excel shows Filipino letters), CRLF, one header row, minimal quoting,
+// dates as YYYY-MM-DD, raw numbers, Yes/No, and a leading apostrophe on any text that starts with
+// = + - @ (or a tab / carriage return) so a spreadsheet never reads it as a formula.
+const { buildCsv, csvField } = require("../services/exports/exportKit");
 
-const csvCell = (value) => {
-  if (value === null || value === undefined) return '""';
-  let text = value instanceof Date ? value.toISOString().slice(0, 10) : String(value);
-  if (FORMULA_START.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-};
+const csvCell = (value) => csvField(value, "en");
 
-const toCsv = (columns, rows) => {
-  const header = columns.map((c) => csvCell(c.label)).join(",");
-  const lines = rows.map((row) => columns.map((c) => csvCell(typeof c.value === "function" ? c.value(row) : row[c.key])).join(","));
-  // BOM so Excel opens UTF-8 names (Filipino) correctly.
-  return `﻿${[header, ...lines].join("\r\n")}\r\n`;
-};
+// Returns a string (with the BOM) for callers that send it as text.
+const toCsv = (columns, rows, options) => buildCsv(columns, rows, options).toString("utf8");
 
 module.exports = { toCsv, csvCell };

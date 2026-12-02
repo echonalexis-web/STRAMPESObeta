@@ -9,6 +9,7 @@ import MetricCard from "../../components/MetricCard";
 import StateBlock from "../../components/StateBlock";
 import Avatar from "../../components/Avatar";
 import ReportGeneratorPanel from "../../components/ReportGeneratorPanel";
+import SummaryPdfButton from "../../components/SummaryPdfButton";
 import { setupScope } from "../../utils/reportHistory";
 import usePrefersReducedMotion from "../../hooks/usePrefersReducedMotion";
 import { CHART_AXIS, CHART_GRID, CHART_SERIES } from "../../utils/chartTheme";
@@ -390,6 +391,7 @@ export default function Reports() {
         </div>
       )}
 
+      <SummaryPdfButton params={params} disabled={!customReady} />
       <ReportGeneratorPanel scope={{ period: filter.preset, from: filter.from, to: filter.to, municipality: filter.municipality, text: scopeText, ready: customReady }} prefill={prefill} onSetUp={setUp} />
     </div>
   );

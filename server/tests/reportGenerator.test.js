@@ -74,6 +74,8 @@ beforeEach(() => {
 });
 
 const text = (result) => result.bytes.toString("utf8");
+// The printed facts of a report (who, when, filters, notes) live in result.meta; the CSV file itself is plain.
+const facts = (result) => result.meta.lines.map(([label, value]) => `"${label}","${value}"`).join("\n");
 
 describe("catalog and permissions", () => {
   test("the audit summary is superadmin only", () => {
@@ -125,7 +127,7 @@ describe("prepared by, report ID and CSV", () => {
   test("name, role and office come from the database, never from the request or token", async () => {
     User.findById.mockReturnValue({ select: () => ({ lean: async () => preparer({ staffNote: "Maria Santos, PESO Manager" }) }) });
     const result = await service.generateReport(ADMIN, body({ preparedBy: "Evil", reportId: "RPT-FAKE", generatedAt: "1999-01-01" }), { now: NOW });
-    const csv = text(result);
+    const csv = facts(result);
     expect(csv).toContain('"Prepared by","Maria Santos"');
     expect(csv).toContain('"Role","admin"');
     expect(csv).toContain('"Office or position","Maria Santos, PESO Manager"');
@@ -137,30 +139,29 @@ describe("prepared by, report ID and CSV", () => {
   });
 
   test("the office line is left out, never guessed, when none is recorded", async () => {
-    const csv = text(await service.generateReport(ADMIN, body(), { now: NOW }));
+    const csv = facts(await service.generateReport(ADMIN, body(), { now: NOW }));
     expect(csv).not.toContain("Office or position");
   });
 
   test("the timestamp is Manila time", async () => {
-    const csv = text(await service.generateReport(ADMIN, body(), { now: NOW }));
+    const csv = facts(await service.generateReport(ADMIN, body(), { now: NOW }));
     expect(csv).toContain('"Generated at","2026-11-20 14:05 (Asia/Manila)"');
   });
 
-  test("BOM, metadata rows, blank row, header, then data; the record count equals the rows", async () => {
+  test("plain CSV: BOM, one header row, CRLF, then data; the record count equals the rows", async () => {
     answer(JobVacancy, { count: 2, rows: [job(), job({ title: "Baker" })] });
     const result = await service.generateReport(ADMIN, body(), { now: NOW });
     const csv = text(result);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     const lines = csv.slice(1).split("\r\n");
-    const blank = lines.indexOf("");
-    expect(blank).toBeGreaterThan(3);
-    expect(lines[blank + 1]).toBe('"Title","Employer","Municipality","Industry","Job type","Work nature","Slots","Status","Posted date"');
-    const dataRows = lines.slice(blank + 2).filter(Boolean);
+    expect(lines[0]).toBe("Title,Employer,Municipality,Industry,Job type,Work nature,Slots,Status,Posted date");
+    const dataRows = lines.slice(1).filter(Boolean);
     expect(dataRows).toHaveLength(2);
+    expect(lines.slice(0, -1)).not.toContain(""); // no blank rows before the final line break
     expect(result.recordCount).toBe(2);
-    expect(csv).toContain('"Record count","2"');
-    expect(dataRows[0]).toContain('"Retail; Food"');
-    expect(dataRows[0]).toContain('"2026-10-05"');
+    expect(facts(result)).toContain('"Record count","2"');
+    expect(dataRows[0]).toContain("Retail; Food");
+    expect(dataRows[0]).toContain("2026-10-05");
   });
 
   test("a cell starting with = + - @ is neutralized", async () => {
@@ -169,7 +170,7 @@ describe("prepared by, report ID and CSV", () => {
   });
 
   test("the filters and the period are printed", async () => {
-    const csv = text(await service.generateReport(ADMIN, body({ params: { period: "quarter", year: "2026", quarter: "4", municipality: "Gasan" } }), { now: NOW }));
+    const csv = facts(await service.generateReport(ADMIN, body({ params: { period: "quarter", year: "2026", quarter: "4", municipality: "Gasan" } }), { now: NOW }));
     expect(csv).toContain('"Period","2026 Q4 (Oct to Dec)"');
     expect(csv).toContain('"Municipality","Gasan"');
     expect(csv).toContain("Period in progress");
@@ -239,11 +240,11 @@ describe("not enough data", () => {
 });
 
 describe("xlsx through the service", () => {
-  test("is sent as a workbook named by the report ID, with the same record count and a matching hash", async () => {
+  test("is sent as a workbook named STRAMPESO_<Report>_<scope>_<start>_<end>, with the same record count and a matching hash", async () => {
     answer(JobVacancy, { count: 2, rows: [job(), job({ title: "Baker" })] });
     const result = await service.generateReport(ADMIN, body({ format: "xlsx" }), { now: NOW });
     expect(result.contentType).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    expect(result.filename).toBe(`${result.reportId}.xlsx`);
+    expect(result.filename).toMatch(/^STRAMPESO_Jobs_Province_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xlsx$/);
     expect(result.bytes.slice(0, 2).toString()).toBe("PK");
     expect(result.recordCount).toBe(2);
     const history = ReportExport.create.mock.calls[0][0];
@@ -316,10 +317,10 @@ describe("privacy", () => {
     answer(JobApplication, { count: rows.length, rows });
     const result = await service.generateReport(ADMIN, body({ dataset: "hires", grouping: "ageBracket", purpose: "Quarterly placement report" }), { now: NOW });
     const csv = text(result);
-    expect(csv).toContain('"15-17","under 5"');
-    expect(csv).toContain('"18-24","12"');
+    expect(csv).toContain("15-17,under 5");
+    expect(csv).toContain("18-24,12");
     expect(csv).toContain("under 5");
-    expect(csv).not.toContain('"15-17","3"');
+    expect(csv).not.toContain("15-17,3");
   });
 
   test("an application row carries a short reference, never the applicant", async () => {
@@ -327,9 +328,9 @@ describe("privacy", () => {
     answer(JobApplication, { count: 1, rows: [{ _id: "64b7f0f0f0f0f0f0f0abcdef", createdAt: new Date("2026-10-02T00:00:00Z"), statusUpdatedAt: new Date("2026-10-03T00:00:00Z"), status: "accepted", jobTitle: "Cashier", employerId: "e1", municipalityBucket: "Gasan", applicant: "SECRET-USER" }] });
     const result = await service.generateReport(ADMIN, body({ dataset: "applications", purpose: "Quarterly application review" }), { now: NOW });
     const csv = text(result);
-    expect(csv).toContain('"F0ABCDEF"');
-    expect(csv).toContain('"Source","regular"');
-    expect(csv).toContain('"hired"');
+    expect(csv).toContain("F0ABCDEF");
+    expect(facts(result)).toContain('"Source","regular"');
+    expect(csv).toContain("hired");
     expect(csv).not.toContain("SECRET-USER");
   });
 
@@ -360,7 +361,7 @@ describe("history and regeneration", () => {
     ReportExport.findOne.mockReturnValue({ lean: async () => stored() });
     const result = await service.regenerateReport(ADMIN, "RPT-20261001-AAAAAAAA", { now: NOW });
     expect(result.reportId).not.toBe("RPT-20261001-AAAAAAAA");
-    const csv = text(result);
+    const csv = facts(result);
     expect(csv).toContain("Regenerated from RPT-20261001-AAAAAAAA");
     expect(csv).toContain('"Period","2026 Q3 (Jul to Sep)"');
     expect(csv).toContain('"Municipality","Gasan"');
@@ -544,7 +545,7 @@ describe("controller", () => {
   test("a file is sent with the report ID, no-store and an attachment name", async () => {
     const out = res();
     await controller.generateReport({ user: ADMIN, body: body(), headers: {}, ip: "1.2.3.4" }, out);
-    expect(out.headers["Content-Disposition"]).toMatch(/^attachment; filename="RPT-\d{8}-[A-Z2-7]{8}\.csv"$/);
+    expect(out.headers["Content-Disposition"]).toMatch(/^attachment; filename="STRAMPESO_Jobs_Province_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.csv"$/);
     expect(out.headers["X-Report-Id"]).toMatch(/^RPT-/);
     expect(out.headers["Cache-Control"]).toBe("no-store");
     expect(Buffer.isBuffer(out.sent)).toBe(true);

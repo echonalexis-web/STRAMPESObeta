@@ -510,10 +510,12 @@ export const adminAPI = {
   getProvincialAnalytics: (params = {}) => api.get('/admin/analytics/provincial', { ...getAuthHeader(), params }),
   getReportCatalog: () => api.get('/admin/report-exports/catalog', getAuthHeader()),
   previewReportExport: (body) => api.post('/admin/report-exports/preview', body, getAuthHeader()),
-  generateReportExport: (body) => api.post('/admin/report-exports', body, { ...getAuthHeader(), responseType: 'blob' }),
+  // `lang` (en|fil) sets the language of the labels inside the generated file.
+  generateReportExport: (body, lang = 'en') => api.post('/admin/report-exports', body, { ...getAuthHeader(), params: { lang }, responseType: 'blob' }),
   listReportExports: (params = {}) => api.get('/admin/report-exports', { ...getAuthHeader(), params }),
-  regenerateReportExport: (reportId) => api.post(`/admin/report-exports/${encodeURIComponent(reportId)}/regenerate`, {}, { ...getAuthHeader(), responseType: 'blob' }),
+  regenerateReportExport: (reportId, lang = 'en') => api.post(`/admin/report-exports/${encodeURIComponent(reportId)}/regenerate`, {}, { ...getAuthHeader(), params: { lang }, responseType: 'blob' }),
   getDashboardOverview: () => api.get('/admin/analytics/dashboard', getAuthHeader()),
+  downloadAnalyticsSummaryPdf: (params = {}, lang = 'en') => api.get('/admin/analytics/summary-pdf', { ...getAuthHeader(), params: { ...params, lang }, responseType: 'blob' }),
   getAnalyticsOverview: (params = {}, config = {}) => api.get('/admin/analytics/overview', { ...getAuthHeader(), ...config, params }),
   getUserById: (id) => api.get(`/admin/users/${id}`, getAuthHeader()),
   exportUserNsrpForm1: (id) =>

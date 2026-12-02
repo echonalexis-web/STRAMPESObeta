@@ -18,6 +18,7 @@ const { parseAnalyticsFilter, summarizeFilter } = require("../analytics/filters"
 const { loadCatalog } = require("../analytics/catalog");
 const { formatManilaStamp, formatManilaDate, manilaParts, startOfManilaDay } = require("../analytics/period");
 const { suppressSmallCells } = require("../analytics/privacy");
+const { exportFileName, cleanLang } = require("../exports/exportKit");
 const datasets = require("./datasets");
 const { scopeCounts } = require("../analytics/overviewStats");
 const { DATASETS, FORMATS, SENSITIVE_DATASETS, PURPOSE_MIN, PURPOSE_MAX, rowCapFor, catalogForRole } = require("./catalog");
@@ -223,7 +224,17 @@ const buildMeta = ({ spec, reportId, preparer, generatedAt, recordCount, notes, 
   if (parsed.period.isPartial) lines.push(["Note", `Period in progress, as of ${formatManilaDate(parsed.period.asOf)}.`]);
   if (regeneratedFrom) lines.push(["Note", `Regenerated from ${regeneratedFrom}; data as of ${formatManilaStamp(generatedAt)}.`]);
   for (const note of notes) lines.push(["Note", note]);
-  return { title: `${dataset.label}: ${parsed.period.label}`, lines };
+  // Structured facts for the renderers (file name, sheet name, scope line); the lines above stay the printed record.
+  const municipalityRow = summarizeFilter(parsed.filter).find((item) => item.label === "Municipality");
+  return {
+    title: `${dataset.label}: ${parsed.period.label}`,
+    lines,
+    dataset: dataset.label,
+    scope: municipalityRow ? municipalityRow.value : "Province of Marinduque",
+    fileScope: municipalityRow ? municipalityRow.value : "Province",
+    from: formatManilaDate(parsed.period.from),
+    to: formatManilaDate(new Date(parsed.period.to.getTime() - 1)),
+  };
 };
 
 // ------------------------------------------------------------------ public operations
@@ -299,7 +310,8 @@ const recordBlocked = async ({ spec, preparer, reason, now, regeneratedFrom }) =
 
 // POST /admin/report-exports  (and regenerate)
 // Returns { bytes, filename, contentType, reportId, recordCount }.
-const generateReport = async (user, body, { req = null, now = new Date(), regeneratedFrom = null } = {}) => {
+const generateReport = async (user, body, { req = null, now = new Date(), regeneratedFrom = null, lang = "en" } = {}) => {
+  const language = cleanLang(lang);
   const key = String(userIdOf(user));
   if (inFlight.has(key)) throw fail(429, "REPORT_IN_PROGRESS", "A report is already being generated for your account. Wait for it to finish.");
   inFlight.add(key);
@@ -318,7 +330,7 @@ const generateReport = async (user, body, { req = null, now = new Date(), regene
     const reportId = newReportId(now);
     const meta = buildMeta({ spec, reportId, preparer, generatedAt: now, recordCount: data.recordCount, notes: data.notes, regeneratedFrom });
     const renderer = FORMAT_RENDERERS[spec.format];
-    const bytes = await renderer.render({ meta, columns: data.columns, rows: data.rows, spec: { dataset: spec.dataset.id, format: spec.format } });
+    const bytes = await renderer.render({ meta, columns: data.columns, rows: data.rows, lang: language, spec: { dataset: spec.dataset.id, format: spec.format } });
     const contentSha256 = crypto.createHash("sha256").update(bytes).digest("hex");
 
     // Audit first, history second, bytes last: if either write fails nothing is returned.
@@ -335,7 +347,7 @@ const generateReport = async (user, body, { req = null, now = new Date(), regene
       regeneratedFrom,
       schemaVersion: SCHEMA_VERSION,
     });
-    return { bytes, filename: `${reportId}.${renderer.extension}`, contentType: renderer.contentType, reportId, recordCount: data.recordCount };
+    return { bytes, filename: exportFileName({ report: meta.dataset, scope: meta.fileScope, from: meta.from, to: meta.to, ext: renderer.extension }), contentType: renderer.contentType, reportId, recordCount: data.recordCount, meta };
   } finally {
     inFlight.delete(key);
   }
@@ -438,13 +450,13 @@ const getReport = async (user, reportId) => {
 };
 
 // POST /admin/report-exports/:reportId/regenerate
-const regenerateReport = async (user, reportId, { req = null, now = new Date() } = {}) => {
+const regenerateReport = async (user, reportId, { req = null, now = new Date(), lang = "en" } = {}) => {
   const item = typeof reportId === "string" ? await ReportExport.findOne({ reportId }).lean() : null;
   if (!item || !canSee(user, item)) throw fail(404, "REPORT_NOT_FOUND", "Report not found.");
   return generateReport(
     user,
     { dataset: item.dataset, params: filterToQuery(item.params || {}), columns: item.columns, grouping: item.grouping, format: item.format, purpose: item.purpose },
-    { req, now, regeneratedFrom: item.reportId }
+    { req, now, regeneratedFrom: item.reportId, lang }
   );
 };
 

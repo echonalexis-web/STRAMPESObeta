@@ -93,18 +93,26 @@ describe("buildDirectoryQuery", () => {
 });
 
 describe("csv", () => {
-  test("quotes, doubles quotes, and neutralizes formula injection", () => {
+  test("quotes only when needed, doubles quotes, and neutralizes formula injection in text", () => {
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell("a,b")).toBe('"a,b"');
+    expect(csvCell("line\nbreak")).toBe('"line\nbreak"');
+    expect(csvCell("plain")).toBe("plain");
     for (const evil of ["=HYPERLINK(1)", "+1", "-1", "@SUM(A1)", "\tx"]) {
-      expect(csvCell(evil)).toBe(`"'${evil}"`);
+      expect(csvCell(evil)).toBe(`'${evil}`);
     }
-    expect(csvCell(null)).toBe('""');
-    expect(csvCell(new Date("2026-01-02T10:00:00Z"))).toBe('"2026-01-02"');
+    // real numbers are never touched, and true/false are Yes/No
+    expect(csvCell(-5)).toBe("-5");
+    expect(csvCell(12.5)).toBe("12.5");
+    expect(csvCell(true)).toBe("Yes");
+    expect(csvCell(false)).toBe("No");
+    expect(csvCell(null)).toBe("");
+    expect(csvCell(new Date("2026-01-02T10:00:00Z"))).toBe("2026-01-02");
   });
 
   test("writes a header, a BOM and CRLF rows", () => {
     const out = toCsv([{ label: "Name", key: "name" }, { label: "N", value: (r) => r.n }], [{ name: "Ana", n: 2 }]);
-    expect(out).toBe('﻿"Name","N"\r\n"Ana","2"\r\n');
+    expect(out).toBe("﻿Name,N\r\nAna,2\r\n");
   });
 });
 
@@ -144,11 +152,11 @@ describe("GET users-export and the list route", () => {
     const res = await request(app).get("/api/admin/users-export?role=jobseeker&status=suspended").set("Authorization", as("superadmin"));
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/text\/csv/);
-    expect(res.headers["content-disposition"]).toMatch(/attachment; filename="users-\d{4}-\d{2}-\d{2}\.csv"/);
+    expect(res.headers["content-disposition"]).toMatch(/attachment; filename="STRAMPESO_Users_Jobseekers_\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = res.text.replace(/^﻿/, "").split("\r\n");
-    expect(lines[0]).toBe('"Name","Role","Status","Joined","Last active","Verification","Applications","Postings"');
-    expect(lines[1]).toBe(`"'=cmd Juan","jobseeker","suspended","2026-01-02","","","4",""`);
-    expect(lines[2]).toBe('"Acme","employer","active","2026-02-03","2026-05-01","verified","","7"');
+    expect(lines[0]).toBe("Name,Role,Status,Joined,Last active,Verification,Applications,Postings");
+    expect(lines[1]).toBe("'=cmd Juan,jobseeker,suspended,2026-01-02,,,4,");
+    expect(lines[2]).toBe("Acme,employer,active,2026-02-03,2026-05-01,verified,,7");
     for (const secret of ["secret@x.com", "e@x.com", "0917", "2012", "juan\"", "dateOfBirth", "phone", "email"]) {
       expect(res.text).not.toContain(secret);
     }

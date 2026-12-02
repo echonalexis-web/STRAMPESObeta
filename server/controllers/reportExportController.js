@@ -1,6 +1,7 @@
 const { sendError } = require("../utils/sendError");
 const { AnalyticsError } = require("../services/analytics/errors");
 const service = require("../services/reports/reportService");
+const { cleanLang } = require("../services/exports/exportKit");
 
 const respondError = (res, error, fallback) => {
   if (error instanceof AnalyticsError) return res.status(error.status).json({ message: error.message, code: error.code });
@@ -40,7 +41,7 @@ exports.previewReport = async (req, res) => {
 // POST /admin/report-exports
 exports.generateReport = async (req, res) => {
   try {
-    return sendFile(res, await service.generateReport(req.user, req.body, { req }));
+    return sendFile(res, await service.generateReport(req.user, req.body, { req, lang: cleanLang(req.query && req.query.lang) }));
   } catch (error) {
     return respondError(res, error, "Failed to generate the report");
   }
@@ -69,7 +70,7 @@ exports.getReport = async (req, res) => {
 // POST /admin/report-exports/:reportId/regenerate
 exports.regenerateReport = async (req, res) => {
   try {
-    return sendFile(res, await service.regenerateReport(req.user, req.params.reportId, { req }));
+    return sendFile(res, await service.regenerateReport(req.user, req.params.reportId, { req, lang: cleanLang(req.query && req.query.lang) }));
   } catch (error) {
     return respondError(res, error, "Failed to regenerate the report");
   }

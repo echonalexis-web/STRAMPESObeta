@@ -27,7 +27,7 @@ import {
 //   prefill: { dataset, format, nonce } from "Set up again" in the report history (a new nonce applies it again)
 //   onSetUp: called with the history row when "Set up again" is pressed; the page applies its scope
 export default function ReportGeneratorPanel({ scope, prefill = null, onSetUp = null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { user } = useAuth();
   const [catalog, setCatalog] = useState(null);
@@ -122,7 +122,7 @@ export default function ReportGeneratorPanel({ scope, prefill = null, onSetUp = 
   const generate = async () => {
     setBusy("generate");
     try {
-      const response = await adminAPI.generateReportExport(buildRequest(effective, dataset));
+      const response = await adminAPI.generateReportExport(buildRequest(effective, dataset), i18n.language && i18n.language.startsWith("fil") ? "fil" : "en");
       const name = filenameFromDisposition(response.headers?.["content-disposition"], "report");
       const id = response.headers?.["x-report-id"] || name.replace(/\.[a-z]+$/i, "");
       downloadBlob(name, response.data);

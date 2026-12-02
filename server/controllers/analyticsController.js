@@ -37,6 +37,8 @@ exports.getAnalyticsSummary = async (req, res) => {
 
 const { getEmployerRanking, getEmployerPerformanceDetail } = require("../services/analytics/employerPerformance");
 const { getAnalyticsOverview, getDashboardOverview } = require("../services/analytics/overviewStats");
+const { generateAnalyticsSummaryPdf } = require("../services/reports/analyticsSummaryPdf");
+const { cleanLang } = require("../services/exports/exportKit");
 
 // GET /admin/analytics/dashboard: live numbers for "what needs a person today" (no date filter).
 exports.getDashboard = async (req, res) => {
@@ -55,6 +57,23 @@ exports.getOverview = async (req, res) => {
     return res.json(await getAnalyticsOverview(req.query));
   } catch (error) {
     return respondError(res, error, "Failed to load the analytics");
+  }
+};
+
+// GET /admin/analytics/summary-pdf?period=&from=&to=&municipality=&lang=en|fil
+// The same aggregation as /overview, rendered as a PDF. The filter is validated by that aggregation.
+exports.getSummaryPdf = async (req, res) => {
+  try {
+    const result = await generateAnalyticsSummaryPdf(req.user, req.query, { req, lang: cleanLang(req.query && req.query.lang) });
+    res.set({
+      "Content-Type": result.contentType,
+      "Content-Disposition": `attachment; filename="${result.filename}"`,
+      "Access-Control-Expose-Headers": "Content-Disposition",
+      "Cache-Control": "no-store",
+    });
+    return res.send(result.bytes);
+  } catch (error) {
+    return respondError(res, error, "Failed to build the summary report");
   }
 };
 
