@@ -38,7 +38,7 @@ const m = {
   age: { validateDobInput: jest.fn(), parseDateOnly: jest.fn(), getAgeTier: jest.fn() },
   usernameSignup: { isUsernameSignupEnabled: jest.fn(), hasVerifiedEmail: jest.fn() },
   sessionUser: { sessionUserPayload: jest.fn() },
-  loginLock: { isLocked: jest.fn(), recordFailure: jest.fn(), recordFailureDummy: jest.fn(), clearLock: jest.fn(), checkPasswordWithLock: jest.fn() },
+  loginLock: { isLocked: jest.fn(), remainingMinutes: jest.fn(), recordFailure: jest.fn(), recordFailureDummy: jest.fn(), clearLock: jest.fn(), checkPasswordWithLock: jest.fn() },
   accountAlerts: { notifyFailedAttempts: jest.fn(), checkNewDevice: jest.fn(), notifyPasswordChanged: jest.fn() },
   passwordPolicy: { enforce: jest.fn() },
   // Real parser/helpers; only phoneProblem is a mock so tests can force its answer.
@@ -91,6 +91,7 @@ m.resetAuthMocks = () => {
   Object.values(m.mailService).forEach((f) => f.mockResolvedValue());
   resolved(m.loginLock.recordFailure, m.loginLock.recordFailureDummy, m.loginLock.clearLock);
   m.loginLock.isLocked.mockReturnValue(false);
+  m.loginLock.remainingMinutes.mockReturnValue(15);
   m.loginLock.checkPasswordWithLock.mockResolvedValue(true);
   Object.values(m.accountAlerts).forEach((f) => f.mockResolvedValue());
 

@@ -2829,6 +2829,7 @@
     "rememberUsername": "Remember my username on this device",
     "clearRemembered": "Not you? Clear",
     "forgotUsername": "Forgot username?",
+    "lockedMinutes": "Too many failed attempts. Try again in {{minutes}} minutes.",
     "lockedGeneric": "Incorrect username or password, or the account is temporarily locked. Try again later, reset your password, or ask the PESO office."
   },
   "forgot": {

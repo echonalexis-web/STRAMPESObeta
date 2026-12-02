@@ -289,6 +289,13 @@ export default function Login() {
         return;
       }
 
+      // Locked after too many wrong passwords: say how long to wait.
+      if (err?.response?.status === 429 && data?.code === "ACCOUNT_LOCKED") {
+        showError(t("login.lockedMinutes", { minutes: data.retryAfterMinutes || 15 }));
+        setLoading(false);
+        return;
+      }
+
       showError(formatApiError(err, "Login failed"));
       setLoading(false);
     }

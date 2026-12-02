@@ -2829,6 +2829,7 @@
     "rememberUsername": "Tandaan ang username ko sa device na ito",
     "clearRemembered": "Hindi ikaw? Burahin",
     "forgotUsername": "Nakalimutan ang username?",
+    "lockedMinutes": "Napakaraming maling pagtatangka. Subukan muli pagkalipas ng {{minutes}} minuto.",
     "lockedGeneric": "Maling username o password, o pansamantalang naka-lock ang account. Subukan muli mamaya, i-reset ang password, o magtanong sa PESO office."
   },
   "forgot": {

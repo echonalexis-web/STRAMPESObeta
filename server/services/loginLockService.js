@@ -1,25 +1,23 @@
-// Per-account login lockout (phase 3b). Database-backed and atomic, so it
-// works across restarts and instances and parallel guesses cannot skip the
-// count. Active only while USERNAME_SIGNUP_ENABLED is on (callers check), and
-// only for jobseeker accounts: an attacker must never be able to lock a staff
-// account out of its own console.
+// Per-account login lockout. Database-backed and atomic, so it works across
+// restarts and instances and parallel guesses cannot skip the count. Applies
+// to every role (jobseeker, employer, admin, superadmin) and does not depend
+// on any feature flag. Trade-off, accepted by the owner: anyone who knows a
+// staff identifier can lock that account for the lock time.
 //
 //   5 consecutive failures -> lock 15 min; each further lock level doubles
 //   (15, 30, 60) and is capped at 60. A success clears everything.
 //
-// The login response while locked is byte-identical to a wrong password; see
-// authController.login.
+// While locked, authController.login answers 429 with the minutes left and
+// never checks the password.
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const { logAuditEvent } = require("./auditService");
 const { notifyAccountLocked } = require("./accountAlertService");
-const { isUsernameSignupEnabled } = require("../utils/usernameSignup");
 const logger = require("../utils/logger");
 
-const LOCKABLE_ROLES = ["jobseeker", "employee", "resident"];
-const isLockable = (user) => isUsernameSignupEnabled() && Boolean(user) && LOCKABLE_ROLES.includes(user.role);
+const isLockable = (user) => Boolean(user);
 
 const LOCK_THRESHOLD = 5;
 const BASE_LOCK_MINUTES = 15;
@@ -30,6 +28,12 @@ const lockMinutes = (level) => Math.min(BASE_LOCK_MINUTES * 2 ** Math.max(level 
 const isLocked = (user, now = Date.now()) => {
   const until = user?.loginLock?.lockedUntil;
   return Boolean(until) && new Date(until).getTime() > now;
+};
+
+// Whole minutes left on an active lock (rounded up, at least 1).
+const remainingMinutes = (user, now = Date.now()) => {
+  const until = new Date(user?.loginLock?.lockedUntil || 0).getTime();
+  return Math.max(1, Math.ceil((until - now) / 60000));
 };
 
 // Counts one failed password for `user`. Locks the account when this failure
@@ -85,7 +89,7 @@ const recordFailure = async (user, { req = null, now = new Date() } = {}) => {
       }).catch(() => {});
       await notifyAccountLocked(user._id, req);
     }
-    return { locked: Boolean(claimed), level };
+    return { locked: Boolean(claimed), level, minutes: claimed ? lockMinutes(level) : 0 };
   } catch (error) {
     logger.error("Login lock bookkeeping failed", { userId: String(user._id), error: error.message });
     return { locked: false };
@@ -119,8 +123,7 @@ const clearLock = async (userId) => {
 // CURRENT password feeds the same per-account counter (changePassword,
 // change email, recovery email, deactivate). A stolen session therefore cannot
 // use those routes as a free password-guessing oracle. Locked accounts and
-// wrong passwords both return false. With the feature flag off, or for a
-// non-jobseeker, it is a plain bcrypt comparison.
+// wrong passwords both return false.
 const checkPasswordWithLock = async (user, plain, { req = null } = {}) => {
   const hash = user && user.password;
   if (!hash) return false;
@@ -151,6 +154,7 @@ module.exports = {
   MAX_LOCK_MINUTES,
   lockMinutes,
   isLocked,
+  remainingMinutes,
   recordFailure,
   recordFailureDummy,
   clearLock,

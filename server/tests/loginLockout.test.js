@@ -1,4 +1,4 @@
-// Per-account login lockout (phase 3b). Mocked models, no database.
+// Per-account login lockout, all roles. Mocked models, no database.
 
 jest.mock("../models/User", () => ({
   findOne: jest.fn(),
@@ -135,19 +135,12 @@ describe("recordFailure", () => {
   });
 });
 
-describe("login with lockout", () => {
+describe("login with lockout (every role, no feature flag)", () => {
   const GENERIC = { message: "Invalid username/email or password" };
+  const future = (ms) => new Date(Date.now() + ms);
 
-  test("flag OFF: a wrong password writes nothing (no lockout fields for legacy behavior)", async () => {
+  test("a wrong password counts against the account even with the username sign-up flag off", async () => {
     process.env.USERNAME_SIGNUP_ENABLED = "false";
-    const res = await loginWith(makeUser(), "wrong");
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual(GENERIC);
-    expect(User.findOneAndUpdate).not.toHaveBeenCalled();
-    expect(User.updateOne).not.toHaveBeenCalled();
-  });
-
-  test("a wrong password counts against the account", async () => {
     const res = await loginWith(makeUser(), "wrong");
     expect(res.status).toBe(400);
     expect(res.body).toEqual(GENERIC);
@@ -156,7 +149,7 @@ describe("login with lockout", () => {
     expect(update.$inc).toEqual({ "loginLock.failures": 1 });
   });
 
-  test("an unknown username creates no state: it only does a dummy write against an id that matches nothing", async () => {
+  test("an unknown username creates no account state: only a dummy write against an id that matches nothing", async () => {
     const res = await loginWith(null, "whatever");
     expect(res.status).toBe(400);
     expect(res.body).toEqual(GENERIC);
@@ -166,28 +159,47 @@ describe("login with lockout", () => {
     expect(String(filterId)).not.toBe("507f1f77bcf86cd799439011");
   });
 
-  test("a LOCKED account answers exactly like a wrong password, even with the right password, and counts nothing", async () => {
-    const locked = makeUser({ loginLock: { failures: 0, level: 1, lockedUntil: new Date(Date.now() + 600_000) } });
-    const res = await loginWith(locked, "Sup3rSecret!");
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual(GENERIC);
-    expect(res.body.token).toBeUndefined();
-    // Only the dummy write: nothing aimed at the real account.
-    expect(User.findOneAndUpdate).toHaveBeenCalledTimes(1);
-    expect(User.findOneAndUpdate.mock.calls[0][0]._id).not.toBe(locked._id);
-  });
-
-  test("wrong, unknown and locked produce byte-identical responses", async () => {
+  test("wrong password and unknown username give the same generic response", async () => {
     const wrong = await loginWith(makeUser(), "wrong");
     const unknown = await loginWith(null, "wrong");
-    const locked = await loginWith(
-      makeUser({ loginLock: { lockedUntil: new Date(Date.now() + 600_000) } }),
-      "Sup3rSecret!"
-    );
-    for (const r of [unknown, locked]) {
-      expect(r.status).toBe(wrong.status);
-      expect(r.text).toBe(wrong.text);
-    }
+    expect(unknown.status).toBe(wrong.status);
+    expect(unknown.text).toBe(wrong.text);
+  });
+
+  test("the 5th wrong password locks and answers 429 with the minutes; the generic 400 is kept below that", async () => {
+    User.findOneAndUpdate
+      .mockResolvedValueOnce({ loginLock: { failures: 5, level: 0 } })
+      .mockResolvedValueOnce({ _id: "507f1f77bcf86cd799439011" });
+    const fifth = await loginWith(makeUser(), "wrong");
+    expect(fifth.status).toBe(429);
+    expect(fifth.body).toMatchObject({ code: "ACCOUNT_LOCKED", retryAfterMinutes: 15 });
+    expect(fifth.headers["retry-after"]).toBe("900");
+    expect(User.findOneAndUpdate).toHaveBeenCalledTimes(2); // count + lock claim
+    const locked = auditActions().find((e) => e.action === "auth.account.locked");
+    expect(locked).toBeDefined();
+    expect(JSON.stringify(locked.metadata)).not.toMatch(/wrong|password|token/i);
+  });
+
+  test("while locked the correct password is rejected with 429, the password is never checked and nothing is counted", async () => {
+    const compare = jest.spyOn(bcrypt, "compare");
+    const locked = makeUser({ loginLock: { failures: 0, level: 1, lockedUntil: future(10 * 60_000 - 5_000) } });
+    const res = await loginWith(locked, "Sup3rSecret!");
+    expect(res.status).toBe(429);
+    expect(res.body.token).toBeUndefined();
+    expect(res.body.retryAfterMinutes).toBe(10);
+    expect(compare).not.toHaveBeenCalled();
+    expect(User.findOneAndUpdate).not.toHaveBeenCalled();
+    compare.mockRestore();
+  });
+
+  test.each(["jobseeker", "employer", "admin", "superadmin"])("%s accounts lock the same way", async (role) => {
+    User.findOneAndUpdate
+      .mockResolvedValueOnce({ loginLock: { failures: 5, level: 0 } })
+      .mockResolvedValueOnce({ _id: "507f1f77bcf86cd799439022" });
+    const res = await loginWith(makeUser({ role, _id: "507f1f77bcf86cd799439022" }), "wrong");
+    expect(res.status).toBe(429);
+    const stillLocked = makeUser({ role, loginLock: { failures: 0, level: 1, lockedUntil: future(900_000) } });
+    expect((await loginWith(stillLocked, "Sup3rSecret!")).status).toBe(429);
   });
 
   test("a lock that has expired lets the right password in, and success clears the record", async () => {
@@ -196,6 +208,13 @@ describe("login with lockout", () => {
     expect(res.status).toBe(200);
     expect(res.body.token).toBeDefined();
     expect(User.updateOne.mock.calls.some(([, u]) => u.$unset && u.$unset.loginLock === 1)).toBe(true);
+  });
+
+  test("a success after failures resets the counter", async () => {
+    const res = await loginWith(makeUser({ loginLock: { failures: 3, level: 0 } }), "Sup3rSecret!");
+    expect(res.status).toBe(200);
+    expect(User.updateOne.mock.calls.some(([, u]) => u.$unset && u.$unset.loginLock === 1)).toBe(true);
+    expect(alerts.notifyFailedAttempts).toHaveBeenCalledTimes(1);
   });
 
   test("a normal success on an account with no lock record writes nothing extra for the lock, and checks the device", async () => {
@@ -207,36 +226,10 @@ describe("login with lockout", () => {
     expect(alerts.notifyFailedAttempts).not.toHaveBeenCalled();
   });
 
-  test("a success after several failures raises the failed-attempts alert", async () => {
-    const res = await loginWith(makeUser({ loginLock: { failures: 3, level: 0 } }), "Sup3rSecret!");
-    expect(res.status).toBe(200);
-    expect(alerts.notifyFailedAttempts).toHaveBeenCalledTimes(1);
-  });
-
-  test("flag OFF: no device check and no alerts", async () => {
+  test("flag OFF: no device check and no alerts (unchanged)", async () => {
     process.env.USERNAME_SIGNUP_ENABLED = "false";
     const res = await loginWith(makeUser(), "Sup3rSecret!");
     expect(res.status).toBe(200);
     expect(alerts.checkNewDevice).not.toHaveBeenCalled();
-  });
-
-  test("staff accounts are never locked by failed logins (dummy write only)", async () => {
-    const admin = makeUser({ role: "admin", _id: "507f1f77bcf86cd799439022" });
-    const res = await loginWith(admin, "wrong");
-    expect(res.status).toBe(400);
-    expect(User.findOneAndUpdate.mock.calls[0][0]._id).not.toBe(admin._id);
-  });
-
-  test("the 5th wrong password locks, and the sixth attempt is refused even with the right password", async () => {
-    User.findOneAndUpdate
-      .mockResolvedValueOnce({ loginLock: { failures: 5, level: 0 } })
-      .mockResolvedValueOnce({ _id: "507f1f77bcf86cd799439011" });
-    const fifth = await loginWith(makeUser(), "wrong");
-    expect(fifth.status).toBe(400);
-    expect(User.findOneAndUpdate).toHaveBeenCalledTimes(2); // count + lock claim
-    const locked = makeUser({ loginLock: { failures: 0, level: 1, lockedUntil: new Date(Date.now() + 900_000) } });
-    const sixth = await loginWith(locked, "Sup3rSecret!");
-    expect(sixth.status).toBe(400);
-    expect(sixth.body.token).toBeUndefined();
   });
 });

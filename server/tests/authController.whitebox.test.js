@@ -291,7 +291,7 @@ describe("login", () => {
     expect(r.body.message).toBe("Invalid username/email or password");
     expect(bcrypt.compare).toHaveBeenCalledWith("pw", expect.stringMatching(/^\$2a\$10\$/));
     expect(loginLock.recordFailure).not.toHaveBeenCalled();
-    expect(loginLock.recordFailureDummy).not.toHaveBeenCalled();
+    expect(loginLock.recordFailureDummy).toHaveBeenCalled(); // equalizing write, no per-account state
   });
 
   test("WB-AUTHC-24 wrong password and missing password both give the same generic 400", async () => {
@@ -343,11 +343,19 @@ describe("login", () => {
       expect(loginLock.recordFailure).toHaveBeenCalled();
     });
 
-    test.each(["admin", "superadmin", "employer"])("WB-AUTHC-29 role %s is NOT lockable: failures only do the dummy write", async (role) => {
+    test.each(["admin", "superadmin", "employer"])("WB-AUTHC-29 role %s is lockable too: failures are recorded", async (role) => {
       found(good({ role }));
       await run({ identifier: "a@x.com", password: "nope" });
-      expect(loginLock.recordFailure).not.toHaveBeenCalled();
-      expect(loginLock.recordFailureDummy).toHaveBeenCalled();
+      expect(loginLock.recordFailure).toHaveBeenCalled();
+      expect(loginLock.recordFailureDummy).not.toHaveBeenCalled();
+    });
+
+    test("WB-AUTHC-29b the failure that locks the account answers 429 with the minutes", async () => {
+      found(good());
+      loginLock.recordFailure.mockResolvedValue({ locked: true, level: 1, minutes: 15 });
+      const r = await run({ identifier: "a@x.com", password: "nope" });
+      expect(r.status).toBe(429);
+      expect(r.body).toMatchObject({ code: "ACCOUNT_LOCKED", retryAfterMinutes: 15 });
     });
 
     test("WB-AUTHC-30 unknown user does the dummy write too (response time parity)", async () => {
@@ -355,14 +363,16 @@ describe("login", () => {
       expect(loginLock.recordFailureDummy).toHaveBeenCalled();
     });
 
-    test("WB-AUTHC-31 a locked account answers like a wrong password even with the RIGHT password, without recording a new failure", async () => {
+    test("WB-AUTHC-31 a locked account gets 429 even with the RIGHT password: no password check, no new failure", async () => {
       found(good());
       loginLock.isLocked.mockReturnValue(true);
+      loginLock.remainingMinutes.mockReturnValue(7);
       const r = await run({ identifier: "a@x.com", password: "pw" });
-      expect(r.status).toBe(400);
-      expect(r.body.message).toBe("Invalid username/email or password");
+      expect(r.status).toBe(429);
+      expect(r.body).toMatchObject({ code: "ACCOUNT_LOCKED", retryAfterMinutes: 7 });
+      expect(r.body).not.toHaveProperty("token");
+      expect(bcrypt.compare).not.toHaveBeenCalled();
       expect(loginLock.recordFailure).not.toHaveBeenCalled();
-      expect(loginLock.recordFailureDummy).toHaveBeenCalled();
     });
 
     test("WB-AUTHC-32 success clears an existing lock; 3+ prior failures trigger an in-app alert; new-device check always runs", async () => {
@@ -395,12 +405,12 @@ describe("login", () => {
     });
   });
 
-  test("WB-AUTHC-35 flag off: no lockout calls at all", async () => {
-    found(good());
+  test("WB-AUTHC-35 flag off: the lockout still counts; device check and alerts stay off", async () => {
+    found(good({ loginLock: { failures: 2 } }));
     await run({ identifier: "a@x.com", password: "nope" });
+    expect(loginLock.recordFailure).toHaveBeenCalled();
     await run({ identifier: "a@x.com", password: "pw" });
-    expect(loginLock.recordFailure).not.toHaveBeenCalled();
-    expect(loginLock.clearLock).not.toHaveBeenCalled();
+    expect(loginLock.clearLock).toHaveBeenCalled();
     expect(accountAlerts.checkNewDevice).not.toHaveBeenCalled();
   });
 

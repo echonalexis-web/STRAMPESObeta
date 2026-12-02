@@ -541,6 +541,16 @@ const resolveIdentifierToUser = async (rawIdentifier) => {
   return User.findOne({ username: identifier.toLowerCase() }).collation({ locale: "en", strength: 2 });
 };
 
+// 429 for a locked account. No password or token in the body.
+const sendAccountLocked = (res, minutes) => {
+  res.set("Retry-After", String(minutes * 60));
+  return res.status(429).json({
+    code: "ACCOUNT_LOCKED",
+    message: `Too many failed attempts. Try again in ${minutes} minutes.`,
+    retryAfterMinutes: minutes,
+  });
+};
+
 // ---------- Login ----------
 // Accepts `identifier` (preferred) — an email OR a username — with `email`
 // kept as an alias so no existing client payload breaks.
@@ -550,27 +560,27 @@ exports.login = async (req, res) => {
   try {
     const user = await resolveIdentifierToUser(rawIdentifier);
 
-    // Same generic message and the same bcrypt work either way, so neither
-    // the response text nor the response time discloses whether this
-    // identifier has an account.
-    // Per-account lockout: only while the username sign-up feature is on, and
-    // only for jobseeker accounts (a staff account must never be lockable by
-    // someone typing its name).
-    const lockoutOn = isUsernameSignupEnabled();
-    const lockable = lockoutOn && user && ["jobseeker", "employee", "resident"].includes(user.role);
-    const locked = Boolean(lockable && loginLock.isLocked(user));
+    // Per-account lockout, every role. While locked the password is not
+    // checked at all, so the right password stays blocked until the lock ends.
+    if (user && loginLock.isLocked(user)) {
+      return sendAccountLocked(res, loginLock.remainingMinutes(user));
+    }
 
+    // Same generic message and the same bcrypt work for an unknown and a known
+    // identifier, so neither the response text nor the response time
+    // discloses whether this identifier has an account.
     const match = await bcrypt.compare(password || "", user?.password || DUMMY_PASSWORD_HASH);
     // A staff account its owner has not activated yet cannot sign in, and answers
     // exactly like a wrong password.
-    if (!user || !match || user.staffRecoveryPending || user.accountStatus === "pending_activation" || locked) {
-      if (lockoutOn) {
-        // One database write on every failure path, real or dummy, so response
-        // time does not tell "no such account" from "wrong password" from
-        // "locked". A locked account answers exactly like a wrong password,
-        // even when the password is right.
-        if (lockable && !match && !locked) await loginLock.recordFailure(user, { req });
-        else await loginLock.recordFailureDummy();
+    if (!user || !match || user.staffRecoveryPending || user.accountStatus === "pending_activation") {
+      // One database write on every failure path, real or dummy, so response
+      // time does not tell "no such account" from "wrong password". Unknown
+      // identifiers keep no per-account state; the IP limiter covers them.
+      if (user && !match) {
+        const failure = await loginLock.recordFailure(user, { req });
+        if (failure && failure.locked) return sendAccountLocked(res, failure.minutes);
+      } else {
+        await loginLock.recordFailureDummy();
       }
       return res.status(400).json({ message: "Invalid username/email or password" });
     }
@@ -583,9 +593,11 @@ exports.login = async (req, res) => {
         message: "This account no longer exists.",
       });
     }
-    if (lockable) {
-      const failedBefore = (user.loginLock && user.loginLock.failures) || 0;
-      if (user.loginLock) await loginLock.clearLock(user._id);
+    const failedBefore = (user.loginLock && user.loginLock.failures) || 0;
+    // A proven password resets the counter and any expired lock, every role.
+    if (user.loginLock) await loginLock.clearLock(user._id);
+    // Alerts stay as before: jobseeker accounts, username sign-up feature on.
+    if (isUsernameSignupEnabled() && ["jobseeker", "employee", "resident"].includes(user.role)) {
       // In-app alerts (they need no mailbox). Never awaited into the response path.
       if (failedBefore >= 3) void accountAlerts.notifyFailedAttempts(user._id, req);
       void accountAlerts.checkNewDevice(user._id, req.headers && req.headers["user-agent"], req);

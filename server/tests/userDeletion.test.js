@@ -289,7 +289,7 @@ describe("a deleted account is refused", () => {
     const login = src.slice(src.indexOf("exports.login = async"));
     const deleted = login.indexOf("if (user.deletedAt)");
     expect(deleted).toBeGreaterThan(-1);
-    expect(deleted).toBeLessThan(login.indexOf("if (lockable) {"));
+    expect(deleted).toBeLessThan(login.indexOf("const failedBefore"));
     expect(deleted).toBeLessThan(login.indexOf("user.accountStatus === \"deactivated\""));
   });
 

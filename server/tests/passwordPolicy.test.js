@@ -239,12 +239,12 @@ describe("each flow applies the policy (flag on)", () => {
     expect(User.findOneAndUpdate.mock.calls[0][1].$inc).toEqual({ "loginLock.failures": 1 });
   });
 
-  test("changePassword: flag off, a wrong current password writes no lockout state", async () => {
+  test("changePassword: the lockout counts even with the username sign-up flag off", async () => {
     process.env.USERNAME_SIGNUP_ENABLED = "false";
     User.findById.mockResolvedValue(await userDoc());
     const res = await request(app()).post("/change").send({ currentPassword: "wrong", newPassword: GOOD });
     expect(res.status).toBe(400);
-    expect(User.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(User.findOneAndUpdate.mock.calls[0][1].$inc).toEqual({ "loginLock.failures": 1 });
   });
 
   test("resetPassword: weak password refused before the hash is written", async () => {
