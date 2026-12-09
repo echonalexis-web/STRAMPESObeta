@@ -13,6 +13,7 @@ const {
   deleteMyApplication,
   getApplicationsForJob,
   getMyApplications,
+  endMyEmployment,
   getApplyContext,
 } = require("../controllers/jobController");
 const {
@@ -108,6 +109,7 @@ router.get("/:id/applications", verifyToken, isEmployer, isVerifiedEmployer, get
 
 // Jobseeker routes
 router.get("/applications/me", verifyToken, isJobseeker, requireJobViewAge, getMyApplications);
+router.put("/applications/:applicationId/end-employment", verifyToken, isJobseeker, validateMongoId("applicationId"), endMyEmployment);
 
 // Studio "applying" mode: is this job open, listed and not yet applied to?
 router.get("/:id/apply-context", verifyToken, isJobseeker, requireJobApplyAge, validateMongoId("id"), validateRequest, getApplyContext);

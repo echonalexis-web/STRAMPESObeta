@@ -12,7 +12,7 @@ const Message = require("../models/Message");
 const { ensureConversationBetweenUsers } = require("./messageController");
 const { getAgeDenial, sendAgeDenial } = require("../utils/ageAccess");
 const { findPublicJob } = require("../services/publicJobsService");
-const { getHomepageJobsPayload, getApplicationCountMap, getHiredCountMap } = require("../utils/jobDisplay");
+const { getHomepageJobsPayload, getApplicationCountMap, getHiredCountMap, getApprovedCountMap, isFilledJob } = require("../utils/jobDisplay");
 const EmployerProfile = require("../models/EmployerProfile");
 const { scrubEmployerForJobPayload } = require("../services/profileProjection");
 const { resolveCover } = require("../services/bannerTemplateService");
@@ -20,6 +20,15 @@ const { createNotificationForUser } = require("../services/notificationService")
 const storageService = require("../services/storageService");
 const { logAuditEvent } = require("../services/auditService");
 const logger = require("../utils/logger");
+const { WITHDRAWAL_REASONS, resolveReason } = require("../data/applicationReasons");
+const { HIRED_VALUES } = require("../data/applicationTransitions");
+const { parseEnd, recordEnd, syncProfile } = require("../services/employmentEndService");
+const { END_REASON_LABELS } = require("../data/employmentEnd");
+
+// A hired applicant has a job; they cannot apply to any other (server-side, whatever the page shows).
+const ALREADY_HIRED = { code: "ALREADY_HIRED", message: "You're already hired and can't apply to other jobs." };
+// A hire whose employment has ended no longer counts (employmentEndedAt is set).
+const isAlreadyHired = (userId) => JobApplication.exists({ applicant: userId, status: { $in: HIRED_VALUES }, employmentEndedAt: null });
 const { runPostCommit } = require("../utils/postCommit");
 
 // Job visibility rules live in utils/jobVisibility.js (shared with the employer postings list).
@@ -92,11 +101,11 @@ const archiveJobRecord = async (job, archiveReason = "manual_close", io = null, 
   const totalApplicants = applications.length;
   const qualifiedCount = applications.filter((app) => {
     const status = normalizeApplicationStatusValue(app.status);
-    return ["under_review", "reviewed", "shortlisted", "approved", "hired", "accepted"].includes(status);
+    return ["under_review", "reviewed", "shortlisted", "interview_scheduled", "interviewed", "approved", "hired", "accepted"].includes(status);
   }).length;
   const shortlistedCount = applications.filter((app) => {
     const status = normalizeApplicationStatusValue(app.status);
-    return ["shortlisted", "approved", "hired", "accepted"].includes(status);
+    return ["shortlisted", "interview_scheduled", "interviewed", "approved", "hired", "accepted"].includes(status);
   }).length;
   const hiredApplications = applications.filter((app) => ["hired", "accepted"].includes(normalizeApplicationStatusValue(app.status)));
   const hiredCandidateIds = hiredApplications.map((app) => String(app.applicant));
@@ -136,7 +145,7 @@ const archiveJobRecord = async (job, archiveReason = "manual_close", io = null, 
   // otherwise only ever hear from the employer via an explicit status
   // change, and would never learn their pending application just went moot.
   const stillPendingApplicants = applications.filter((app) =>
-    ["pending", "under_review", "reviewed", "shortlisted", "approved"].includes(normalizeApplicationStatusValue(app.status))
+    ["pending", "under_review", "reviewed", "shortlisted", "interview_scheduled", "interviewed", "approved"].includes(normalizeApplicationStatusValue(app.status))
   );
   await Promise.all(
     stillPendingApplicants.map((app) =>
@@ -162,6 +171,8 @@ const archiveJobRecord = async (job, archiveReason = "manual_close", io = null, 
 // Filters out closed jobs and jobs past their deadline
 // Also filters out jobs where the user has applied and been hired
 // ---------------------------------------------------------------------
+exports.archiveJobRecord = archiveJobRecord;
+
 exports.getJobs = async (req, res) => {
   try {
     let jobs = await JobVacancy.find({ isActive: true })
@@ -217,7 +228,8 @@ exports.getJobs = async (req, res) => {
       return jobObj;
     }));
 
-    res.json(jobsWithCounts);
+    // A job whose slots are all taken is off the feed.
+    res.json(jobsWithCounts.filter((job) => !isFilledJob(job)));
   } catch (error) {
     logger.error("Get jobs error:", error.message);
     res.status(500).json({ message: "Failed to fetch jobs" });
@@ -332,11 +344,14 @@ exports.getJobById = async (req, res) => {
       jobObj.employer.cover = await resolveCover(rawCover);
     }
 
-    const [countMap, hiredCountMap] = await Promise.all([
+    const [countMap, hiredCountMap, approvedCountMap] = await Promise.all([
       getApplicationCountMap([job._id]),
       getHiredCountMap([job._id]),
+      getApprovedCountMap([job._id]),
     ]);
     jobObj.applicationCount = Number(countMap[String(job._id)] || 0);
+    // Like the applicant count, the approved count is for signed-in users only.
+    if (req.user) jobObj.approvedCount = Number(approvedCountMap[String(job._id)] || 0);
     jobObj.remainingSlots = Math.max(0, Number(jobObj.slots || 0) - Number(hiredCountMap[String(job._id)] || 0));
     jobObj.qualifications = formatQualifications(jobObj.qualifications);
 
@@ -390,6 +405,8 @@ exports.getJobById = async (req, res) => {
 // not already applied. Returns only what the letter needs; never employer contact details.
 exports.getApplyContext = async (req, res) => {
   try {
+    if (await isAlreadyHired(req.user.id)) return res.status(403).json(ALREADY_HIRED);
+
     const job = await JobVacancy.findById(req.params.id);
     if (!job) return res.status(404).json({ code: "JOB_NOT_FOUND", message: "This job could not be found." });
 
@@ -451,6 +468,8 @@ exports.applyToJob = async (req, res) => {
     // endpoint creates the application, so it re-checks the age itself.
     const ageDenial = getAgeDenial(req.user, "jobApply");
     if (ageDenial) return sendAgeDenial(res, ageDenial);
+
+    if (await isAlreadyHired(req.user.id)) return res.status(403).json(ALREADY_HIRED);
 
     const job = await JobVacancy.findById(req.params.id);
     if (!job) {
@@ -780,10 +799,69 @@ const MY_APPLICATIONS_STATUS_TABS = {
   // server/scripts/migrateApplicationStatuses.js.
   under_review: ["under_review", "reviewed"],
   shortlisted: ["shortlisted"],
+  interview: ["interview_scheduled", "interviewed"],
   approved: ["approved"],
   accepted: ["accepted", "hired"],
   rejected: ["rejected"],
   withdrawn: ["withdrawn"],
+};
+
+// PUT /jobs/applications/:applicationId/end-employment  (the applicant: "I'm no longer employed here")
+exports.endMyEmployment = async (req, res) => {
+  try {
+    const application = await JobApplication.findById(req.params.applicationId).populate("vacancy", "title employer");
+    if (!application || String(application.applicant) !== String(req.user.id)) {
+      return res.status(404).json({ message: "Application not found" });
+    }
+    if (!HIRED_VALUES.includes(application.status)) {
+      return res.status(409).json({ code: "NOT_HIRED", message: "Only a hired application can be marked as ended." });
+    }
+    if (application.employmentEndedAt) {
+      return res.status(409).json({ code: "ALREADY_ENDED", message: "This employment is already marked as ended." });
+    }
+    const parsed = parseEnd(req.body, application.hiredAt);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+    if (!(await recordEnd(application._id, { by: "applicant", ...parsed }))) {
+      return res.status(409).json({ code: "ALREADY_ENDED", message: "This employment is already marked as ended." });
+    }
+
+    // Saved. The rest is best-effort: it never turns a saved end into an error.
+    const ctx = { req, resourceType: "application", resourceId: application._id };
+    await runPostCommit("employment_end.profile", ctx, () => syncProfile(req.user.id, application._id, parsed.reason));
+    const title = application.vacancy?.title || "this job";
+    await runPostCommit("employment_end.notify_employer", ctx, () =>
+      createNotificationForUser({
+        recipientId: application.vacancy?.employer,
+        actorId: req.user.id,
+        type: "application_status",
+        title: "Employment ended",
+        message: `${req.user.name || "A hired applicant"} marked their employment as "${title}" as ended (${END_REASON_LABELS[parsed.reason]}).`,
+        relatedEntityType: "application",
+        relatedEntityId: application._id,
+        actionUrl: "/employer",
+        metadata: { reason: parsed.reason, endedBy: "applicant" },
+        io: req.app.get("io"),
+      })
+    );
+    await runPostCommit("employment_end.audit", ctx, () =>
+      logAuditEvent({
+        req,
+        actorId: req.user.id,
+        actorRole: "jobseeker",
+        action: "jobseeker.application.employment_ended",
+        targetType: "application",
+        targetId: String(application._id),
+        severity: "info",
+        metadata: { reason: parsed.reason, jobTitle: title },
+      })
+    );
+
+    return res.json({ message: "Employment marked as ended.", employmentEndedAt: parsed.endedAt, employmentEndReason: parsed.reason });
+  } catch (error) {
+    logger.error("End my employment error:", { userId: req.user?.id, error: error.message });
+    return res.status(500).json({ message: "Failed to end employment" });
+  }
 };
 
 exports.getMyApplications = async (req, res) => {
@@ -836,6 +914,7 @@ exports.getMyApplications = async (req, res) => {
       pending: (bucketCount.pending || 0) + (bucketCount.applied || 0),
       under_review: (bucketCount.under_review || 0) + (bucketCount.reviewed || 0),
       shortlisted: bucketCount.shortlisted || 0,
+      interview: (bucketCount.interview_scheduled || 0) + (bucketCount.interviewed || 0),
       approved: bucketCount.approved || 0,
       accepted: (bucketCount.accepted || 0) + (bucketCount.hired || 0),
       rejected: bucketCount.rejected || 0,
@@ -995,6 +1074,12 @@ exports.deleteMyApplication = async (req, res) => {
     // same row rather than needing a second one. Stored files are no longer
     // removed here for the same reason: the record they belong to still
     // exists.
+    const reason = resolveReason(WITHDRAWAL_REASONS, req.body?.withdrawalReason, req.body?.withdrawalReasonOther);
+    if (!reason.ok) {
+      return res.status(400).json({ message: reason.message });
+    }
+    application.withdrawalReason = reason.reason;
+    application.withdrawalReasonOther = reason.reasonOther;
     setApplicationStatus(application, "withdrawn");
     await application.save();
     logger.info(`Application withdrawn: ${req.params.id} by user ${req.user.id}`);

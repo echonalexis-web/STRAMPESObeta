@@ -1,0 +1,323 @@
+/* NSRP Form 1 Rev 3 sections shared by onboarding and Edit profile
+   (components/nsrp/*). Mobile first; tokens come from design-system.css. */
+
+.nsrp-fieldset {
+  min-width: 0;
+  margin: 0 0 var(--ds-space-4);
+  padding: 0;
+  border: 0;
+}
+
+.nsrp-fieldset:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 4px;
+  border-radius: var(--ds-radius-sm);
+}
+
+.nsrp-legend {
+  padding: 0;
+  margin-bottom: var(--ds-space-1);
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.nsrp-hint {
+  margin: 0 0 var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+  color: var(--ds-muted);
+}
+
+.nsrp-counter {
+  display: inline-block;
+  margin: 0 0 var(--ds-space-2);
+  padding: 2px var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-mint);
+  color: var(--ds-green-deep);
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+}
+
+/* Checkbox / radio list: one column on phones, two from 600px. */
+.nsrp-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-1);
+}
+
+.nsrp-options--inline {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 320px;
+}
+
+.nsrp-check {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-tap, 44px);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.nsrp-check:has(input:checked) {
+  border-color: var(--ds-green-secondary);
+  background: var(--ds-mint);
+}
+
+.nsrp-check input[type="checkbox"],
+.nsrp-check input[type="radio"] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ds-green-secondary);
+  cursor: pointer;
+}
+
+.nsrp-check input:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+.nsrp-check--disabled,
+.nsrp-check:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nsrp-check--disabled input,
+.nsrp-check input:disabled {
+  cursor: not-allowed;
+}
+
+.nsrp-text {
+  margin-top: var(--ds-space-3);
+}
+
+.nsrp-text__label {
+  display: block;
+  margin-bottom: var(--ds-space-1);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.nsrp-input {
+  width: 100%;
+  min-height: var(--ds-tap, 44px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: var(--ds-text-md);
+  font-family: inherit;
+}
+
+.nsrp-input:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 1px;
+}
+
+.nsrp-input[aria-invalid="true"],
+.nsrp-fieldset--invalid .nsrp-check {
+  border-color: var(--ds-danger);
+}
+
+.nsrp-input[aria-invalid="true"] {
+  background: var(--ds-danger-bg);
+}
+
+.nsrp-looking .nsrp-fieldset {
+  margin-bottom: var(--ds-space-3);
+}
+
+/* Preferred occupations: one card per choice, ranked 1st to 3rd. */
+.nsrp-pref-rows {
+  display: grid;
+  gap: var(--ds-space-4);
+}
+
+.nsrp-pref-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ds-space-2);
+  align-items: end;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+}
+
+.nsrp-pref-row__rank {
+  display: inline-grid;
+  place-items: center;
+  align-self: end;
+  min-width: 44px;
+  height: 32px;
+  margin-bottom: 6px;
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-green-secondary);
+  color: #fff;
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+}
+
+.nsrp-pref-row__field {
+  min-width: 0;
+}
+
+.nsrp-pref-row__spacer {
+  width: var(--ds-tap, 44px);
+}
+
+.nsrp-pref-row__remove {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ds-tap, 44px);
+  height: var(--ds-tap, 44px);
+  padding: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-muted);
+  cursor: pointer;
+}
+
+.nsrp-pref-row__remove:hover:not(:disabled) {
+  border-color: var(--ds-danger);
+  color: var(--ds-danger);
+}
+
+.nsrp-pref-row__remove:focus-visible,
+.nsrp-pref-add:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+.nsrp-pref-row__remove:disabled,
+.nsrp-pref-add:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nsrp-pref-note {
+  margin: var(--ds-space-2) 0 0;
+  font-size: var(--ds-text-sm);
+  color: var(--ds-muted);
+}
+
+.nsrp-pref-note:empty {
+  display: none;
+}
+
+.nsrp-pref-add {
+  width: 100%;
+  min-height: var(--ds-tap, 44px);
+  margin-top: var(--ds-space-4);
+  padding: 0 var(--ds-space-4);
+  border: 1.5px dashed var(--ds-border-strong, #8fa399);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-green-deep);
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nsrp-pref-add:hover:not(:disabled) {
+  border-color: var(--ds-green-secondary);
+  background: var(--ds-mint);
+}
+
+/* Certification / authorization. */
+.nsrp-consent {
+  margin: var(--ds-space-4) 0;
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+}
+
+.nsrp-consent--invalid {
+  border-color: var(--ds-danger);
+}
+
+.nsrp-consent__title {
+  margin: 0 0 var(--ds-space-2);
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.nsrp-consent__label {
+  align-items: flex-start;
+  padding: var(--ds-space-3);
+}
+
+.nsrp-consent__label input {
+  margin-top: 2px;
+}
+
+@media (min-width: 600px) {
+  .nsrp-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Step 8 / Edit profile: the two yes/no questions sit side by side (24px gap), one column under 640px.
+   The follow-up fields (how long, when) stay under the row. */
+.nsrp-looking__row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-4);
+  align-items: start;
+}
+
+.nsrp-looking__row > .nsrp-fieldset {
+  margin-bottom: 0;
+}
+
+.nsrp-looking__followups {
+  display: grid;
+  gap: var(--ds-space-4);
+  margin-top: var(--ds-space-4);
+}
+
+.nsrp-looking__followups .nsrp-text {
+  margin-top: 0;
+}
+
+@media (min-width: 640px) {
+  .nsrp-looking__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--ds-space-6);
+  }
+}
+
+/* Step 6: 16px between a Yes/No pill group and the "+ Add ..." button under it (no entry cards yet).
+   Onboarding: the pills sit in a .ds-field with no bottom margin, so the button's own 16px is the gap. */
+.ds-field + .onboarding-add-row-btn {
+  margin-top: var(--ds-space-4);
+}
+
+/* Edit profile: the pills are in a .nsrp-fieldset (16px bottom margin) inside .profile-field, and the
+   button is a flex item of .profile-field-group (14px gap, profile.css). Drop the fieldset margin for that
+   pair only and make up the difference to 16px in the button margin (16 - 14 = 2px), so the gap is exactly 16px. */
+.profile-field:has(+ .add-row-btn) > .nsrp-fieldset {
+  margin-bottom: 0;
+}
+
+.profile-field + .add-row-btn {
+  margin-top: calc(var(--ds-space-4) - 14px);
+}

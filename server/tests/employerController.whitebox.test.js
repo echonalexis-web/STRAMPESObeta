@@ -4,7 +4,7 @@
 
 jest.mock("../models/JobVacancy", () => ({ find: jest.fn(), findById: jest.fn(), create: jest.fn(), updateMany: jest.fn(), findByIdAndDelete: jest.fn() }));
 jest.mock("../models/JobApplication", () => ({
-  find: jest.fn(), findById: jest.fn(), countDocuments: jest.fn(), aggregate: jest.fn(), deleteMany: jest.fn(), exists: jest.fn(),
+  find: jest.fn(), findById: jest.fn(), countDocuments: jest.fn(), aggregate: jest.fn(), deleteMany: jest.fn(), exists: jest.fn(), updateOne: jest.fn(),
 }));
 jest.mock("../models/Message", () => ({ create: jest.fn() }));
 jest.mock("../models/JobseekerProfile", () => ({ find: jest.fn(), findOne: jest.fn() }));
@@ -59,6 +59,8 @@ beforeEach(() => {
   createNotificationForUser.mockResolvedValue();
   logAuditEvent.mockResolvedValue();
   JobVacancy.updateMany.mockResolvedValue();
+  // The status change is saved with a guarded updateOne (applicationStatusService.saveStatusChange).
+  JobApplication.updateOne.mockResolvedValue({ matchedCount: 1 });
   SystemSettings.getSingleton.mockResolvedValue({ autoCloseDays: 30 });
   normalizeQualificationList.mockImplementation((l) => l);
   projectApplicant.mockImplementation(({ user, profile, includePhoto }) => ({ projected: true, id: user._id, hasProfile: Boolean(profile), includePhoto }));
@@ -248,7 +250,7 @@ describe("createJob", () => {
     expect((await run({ ...good, qualifications: { a: 1 } })).status).toBe(400);
     expect((await run({ ...good, qualifications: JSON.stringify([{ type: "education", value: "BS" }]) })).status).toBe(201);
     expect((await run({ ...good, qualifications: [{ type: "education", value: "BS", order: 5 }, { type: "license", value: "L" }] })).status).toBe(201);
-    expect(JobVacancy.create.mock.calls[1][0].qualifications).toEqual([{ type: "education", value: "BS", order: 5 }, { type: "license", value: "L", order: 1 }]);
+    expect(JobVacancy.create.mock.calls[1][0].qualifications).toEqual([{ type: "education", value: "BS", order: 5 }, { type: "license", value: "L", order: 1, skillId: "custom:l", custom: true }]);
   });
 
   test("WB-EMP-17 at most 8 skill-type qualifications (skill, other, or untyped); other types do not count", async () => {
@@ -378,7 +380,7 @@ describe("updateJob / applyJobUpdate", () => {
     expect((await run({ qualifications: "{}" })).body.message).toBe("Qualifications must be an array");
     expect((await run({ qualifications: Array.from({ length: 9 }, () => ({ type: "skill", value: "x" })) })).body.message).toBe("You can add up to 8 skills");
     const ok = await run({ qualifications: JSON.stringify([{ type: "license", value: "L" }]) });
-    expect(ok.job.qualifications).toEqual([{ type: "license", value: "L", order: 0 }]);
+    expect(ok.job.qualifications).toEqual([{ type: "license", value: "L", order: 0, skillId: "custom:l", custom: true }]);
   });
 
   test("WB-EMP-28 industry and work nature: arrays de-duplicated, work nature whitelisted", async () => {
@@ -504,7 +506,7 @@ describe("getApplicantsForJob", () => {
 // ---------------------------------------------------------------------------
 describe("updateApplicationStatus", () => {
   const mkApp = (o = {}) => ({
-    _id: "app1", status: "pending", vacancy: { title: "Welder", employer: EMP }, applicant: { _id: "app-user", name: "Ann" },
+    _id: "app1", status: "under_review", vacancy: { title: "Welder", employer: EMP }, applicant: { _id: "app-user", name: "Ann" },
     save: jest.fn().mockResolvedValue(), ...o,
   });
   const wire = (application, updated) => {
@@ -517,46 +519,51 @@ describe("updateApplicationStatus", () => {
     JobseekerProfile.findOne.mockResolvedValue({ p: 1 });
     return conv;
   };
-  const run = (body, over = {}) => call(ctl.updateApplicationStatus, ereq({ params: { applicationId: "app1" }, body, ...over }));
+  // The page sends the status it showed; by default that is the status of the application just wired.
+  let shown = "under_review";
+  const wireShown = (application, updated) => { shown = application ? application.status : "under_review"; return wire(application, updated); };
+  const run = (body, over = {}) => call(ctl.updateApplicationStatus, ereq({ params: { applicationId: "app1" }, body: { expectedStatus: shown, ...body }, ...over }));
 
-  test.each([[undefined], [""], ["Hired"], ["accepted"], ["withdrawn"], ["constructor"]])("WB-EMP-40 invalid status %p is 400 before any lookup", async (status) => {
+  test.each([[undefined], [""], ["Hired"], ["accepted"], ["withdrawn"], ["constructor"], ["approved"]])("WB-EMP-40 invalid status %p is 400 before any lookup", async (status) => {
     const r = await run({ status });
     expect(r.status).toBe(400);
     expect(JobApplication.findById).not.toHaveBeenCalled();
   });
 
   test("WB-EMP-41 unknown application 404; vacancy missing or owned by someone else 403 (nothing saved)", async () => {
-    wire(null);
-    expect((await run({ status: "hired" })).status).toBe(404);
+    wireShown(null);
+    expect((await run({ status: "shortlisted" })).status).toBe(404);
     const noVacancy = mkApp({ vacancy: null });
-    wire(noVacancy);
-    expect((await run({ status: "hired" })).status).toBe(403);
+    wireShown(noVacancy);
+    expect((await run({ status: "shortlisted" })).status).toBe(403);
     const other = mkApp({ vacancy: { employer: "other" } });
-    wire(other);
-    expect((await run({ status: "hired" })).status).toBe(403);
-    expect(other.save).not.toHaveBeenCalled();
+    wireShown(other);
+    expect((await run({ status: "shortlisted" })).status).toBe(403);
+    expect(JobApplication.updateOne).not.toHaveBeenCalled();
   });
 
   test.each([
-    ["under_review", "employer.application.under_review", "info", true], ["shortlisted", "employer.application.shortlisted", "info", true],
-    ["approved", "employer.application.approved", "info", true], ["rejected", "employer.application.rejected", "info", true],
-    ["hired", "employer.application.hired", "warning", true], ["pending", "employer.application.status_updated", "info", false],
-  ])("WB-EMP-42 status %s: audit %s (%s), automated message sent=%p", async (status, action, severity, messaged) => {
-    const a = mkApp();
-    wire(a);
+    ["under_review", "shortlisted", "employer.application.shortlisted", "info"],
+    ["under_review", "rejected", "employer.application.rejected", "info"],
+    ["interviewed", "hired", "employer.application.hired", "warning"],
+    ["shortlisted", "rejected", "employer.application.rejected", "info"],
+  ])("WB-EMP-42 %s -> %s: audit %s (%s), automated message sent", async (from, status, action, severity) => {
+    const a = mkApp({ status: from });
+    wireShown(a);
     const r = await run({ status });
     expect(a.status).toBe(status);
     expect(a.statusUpdatedAt).toBeInstanceOf(Date);
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action, severity, metadata: { status, jobTitle: "Welder" } }));
     expect(createNotificationForUser).toHaveBeenCalledWith(expect.objectContaining({ recipientId: "app-user", preferenceKey: "notifyApplicationUpdate", message: `Your application for Welder is now ${status}.` }));
-    expect(Message.create).toHaveBeenCalledTimes(messaged ? 1 : 0);
+    expect(JobApplication.updateOne).toHaveBeenCalledWith({ _id: "app1", status: from }, { $set: expect.objectContaining({ status }) });
+    expect(Message.create).toHaveBeenCalledTimes(1);
     expect(r.body.applicant).toMatchObject({ projected: true });
   });
 
   test.each([
-    ["under_review", /impressed/], ["shortlisted", /shortlisted/], ["approved", /has been approved/], ["hired", /Congratulations, Ann/], ["rejected", /Unfortunately/],
-  ])("WB-EMP-43 automated message for %s", async (status, pattern) => {
-    wire(mkApp());
+    ["under_review", "shortlisted", /shortlisted/], ["interviewed", "hired", /Congratulations, Ann/], ["under_review", "rejected", /Unfortunately/],
+  ])("WB-EMP-43 automated message for %s -> %s", async (from, status, pattern) => {
+    wireShown(mkApp({ status: from }));
     await run({ status });
     expect(Message.create.mock.calls[0][0].content).toMatch(pattern);
     expect(Message.create.mock.calls[0][0]).toMatchObject({ conversationId: "c1", sender: EMP, isRead: false });
@@ -564,7 +571,7 @@ describe("updateApplicationStatus", () => {
 
   test("WB-EMP-44 the employer note is stored only when it is a string; the conversation preview and a live socket push are updated", async () => {
     const a = mkApp({ employerNote: "keep" });
-    const conv = wire(a);
+    const conv = wireShown(a);
     const io = mkIo();
     await run({ status: "shortlisted", employerNote: 123 }, { app: { get: jest.fn(() => io) } });
     expect(a.employerNote).toBe("keep");
@@ -573,21 +580,21 @@ describe("updateApplicationStatus", () => {
     expect(io.to).toHaveBeenCalledWith("c1");
     expect(io.emit).toHaveBeenCalledWith("receive_message", expect.objectContaining({ conversationId: "c1", sender: EMP }));
     const b = mkApp();
-    wire(b);
+    wireShown(b);
     await run({ status: "shortlisted", employerNote: "good fit" });
     expect(b.employerNote).toBe("good fit");
   });
 
   test("WB-EMP-45 missing names/titles get friendly fallbacks", async () => {
-    wire(mkApp({ applicant: { _id: "u" }, vacancy: { employer: EMP } }));
-    await run({ status: "approved" });
-    expect(createNotificationForUser.mock.calls[0][0].message).toBe("Your application for this job is now approved.");
+    wireShown(mkApp({ applicant: { _id: "u" }, vacancy: { employer: EMP } }));
+    await run({ status: "shortlisted" });
+    expect(createNotificationForUser.mock.calls[0][0].message).toBe("Your application for this job is now shortlisted.");
     expect(Message.create.mock.calls[0][0].content).toContain("Great news, there!");
     expect(Message.create.mock.calls[0][0].content).toContain("this role");
   });
 
   test("WB-EMP-46 audit, notification and auto-message failures are best-effort: still 200", async () => {
-    wire(mkApp());
+    wireShown(mkApp({ status: "interviewed" }));
     logAuditEvent.mockRejectedValue(new Error("a"));
     createNotificationForUser.mockRejectedValue(new Error("b"));
     ensureConversationBetweenUsers.mockRejectedValue(new Error("c"));
@@ -595,22 +602,21 @@ describe("updateApplicationStatus", () => {
   });
 
   test("WB-EMP-47 an updated record with no applicant skips the profile fetch", async () => {
-    wire(mkApp(), { toObject: () => ({ applicant: null }) });
-    await run({ status: "pending" });
+    wireShown(mkApp(), { toObject: () => ({ applicant: null }) });
+    await run({ status: "shortlisted" });
     expect(JobseekerProfile.findOne).not.toHaveBeenCalled();
   });
 
-  test("WB-EMP-48 KNOWN-ISSUE: there is no state machine, so an application the jobseeker WITHDREW (or one already hired/rejected) can be moved to any status, e.g. withdrawn -> hired", async () => {
-    const withdrawn = mkApp({ status: "withdrawn" });
-    wire(withdrawn);
-    expect((await run({ status: "hired" })).status).toBe(200);
-    expect(withdrawn.status).toBe("hired");
+  test("WB-EMP-48 an application the jobseeker withdrew cannot be moved by the employer", async () => {
+    wireShown(mkApp({ status: "withdrawn" }));
+    const r = await run({ status: "hired" });
+    expect(r.status).toBe(409);
+    expect(JobApplication.updateOne).not.toHaveBeenCalled();
   });
 
   test("WB-EMP-49 a save failure is a generic 500", async () => {
-    const a = mkApp();
-    a.save.mockRejectedValue(dbError());
-    wire(a);
+    wireShown(mkApp({ status: "interviewed" }));
+    JobApplication.updateOne.mockRejectedValue(dbError());
     expect((await run({ status: "hired" })).body).toEqual({ message: "Failed to update application status" });
   });
 });
@@ -717,7 +723,7 @@ describe("interviews", () => {
     });
 
     test("WB-EMP-56 a save failure is a generic 500", async () => {
-      const a = mkApp();
+      const a = mkApp({ status: "interview_scheduled", interview: { scheduledAt: new Date() } });
       a.save.mockRejectedValue(dbError());
       wireOne(a);
       expect((await one(body())).body).toEqual({ message: "Failed to schedule interview" });
@@ -748,7 +754,7 @@ describe("interviews", () => {
       wireMany([mkApp({ status: "hired" })]);
       const bad = await many({ ...body(), applicationIds: ["a"] });
       expect(bad.status).toBe(400);
-      expect(bad.body.message).toBe("All selected applicants are already hired or rejected");
+      expect(bad.body.message).toBe("Only shortlisted applicants can be scheduled for an interview.");
     });
 
     test("WB-EMP-61 failure is a generic 500", async () => {
@@ -764,22 +770,25 @@ describe("interviews", () => {
     test("WB-EMP-62 guard order: unknown 404; not your job 403; no interview 400; interview in the future 400; already rejected/hired 400", async () => {
       wireOne(null);
       expect((await run()).status).toBe(404);
-      wireOne(mkApp({ vacancy: { employer: "other" }, interview: pastInterview() }));
+      wireOne(mkApp({ status: "interview_scheduled", vacancy: { employer: "other" }, interview: pastInterview() }));
       expect((await run()).status).toBe(403);
-      wireOne(mkApp({ interview: undefined }));
+      wireOne(mkApp({ status: "interview_scheduled", interview: undefined }));
       expect((await run()).body.message).toBe("This applicant has no scheduled interview");
-      wireOne(mkApp({ interview: {} }));
+      wireOne(mkApp({ status: "interview_scheduled", interview: {} }));
       expect((await run()).status).toBe(400);
-      wireOne(mkApp({ interview: { scheduledAt: new Date(Date.now() + 3600000) } }));
+      wireOne(mkApp({ status: "interview_scheduled", interview: { scheduledAt: new Date(Date.now() + 3600000) } }));
       expect((await run()).body.message).toBe("The scheduled interview hasn't happened yet");
       for (const status of ["rejected", "hired"]) {
         wireOne(mkApp({ status, interview: pastInterview() }));
-        expect((await run()).body.message).toBe(`This application is already ${status}`);
+        const r = await run();
+        expect(r.status).toBe(409);
+        expect(r.body.code).toBe("STATUS_FINAL");
+        expect(r.body.message).toContain(`already ${status}`);
       }
     });
 
     test("WB-EMP-63 success: rejected with the no-show flag, applicant notified and messaged (live push when a socket exists), best-effort", async () => {
-      const a = mkApp({ interview: pastInterview() });
+      const a = mkApp({ status: "interview_scheduled", interview: pastInterview() });
       const conv = wireOne(a);
       const io = mkIo();
       const r = await run({ app: { get: jest.fn(() => io) } });
@@ -790,15 +799,15 @@ describe("interviews", () => {
       expect(io.emit).toHaveBeenCalled();
       expect(conv.save).toHaveBeenCalled();
       expect(r.body).toBe(a);
-      wireOne(mkApp({ interview: pastInterview(), applicant: undefined, vacancy: { employer: EMP } }));
+      wireOne(mkApp({ status: "interview_scheduled", interview: pastInterview(), applicant: undefined, vacancy: { employer: EMP } }));
       createNotificationForUser.mockRejectedValue(new Error("x"));
       ensureConversationBetweenUsers.mockRejectedValue(new Error("y"));
       expect((await run()).status).toBe(200);
     });
 
     test("WB-EMP-64 a save failure is a generic 500", async () => {
-      const a = mkApp({ interview: pastInterview() });
-      a.save.mockRejectedValue(dbError());
+      const a = mkApp({ status: "interview_scheduled", interview: pastInterview() });
+      JobApplication.updateOne.mockRejectedValue(dbError());
       wireOne(a);
       expect((await run()).body).toEqual({ message: "Failed to mark interview as a no-show" });
     });
@@ -833,11 +842,14 @@ describe("employer statistics", () => {
 // ---------------------------------------------------------------------------
 describe("bulkUpdateApplicationStatuses", () => {
   const mkApp = (id, o = {}) => ({
-    _id: id, status: "pending", vacancy: { title: "Welder", employer: EMP }, applicant: { _id: `u-${id}`, name: `N${id}` },
+    _id: id, status: "under_review", vacancy: { title: "Welder", employer: EMP }, applicant: { _id: `u-${id}`, name: `N${id}` },
     save: jest.fn().mockResolvedValue(), ...o,
   });
-  const run = (body, over = {}) => call(ctl.bulkUpdateApplicationStatuses, ereq({ body, ...over }));
+  // The page sends the status it showed for each application; by default that is what was just wired.
+  let shown = {};
+  const run = (body, over = {}) => call(ctl.bulkUpdateApplicationStatuses, ereq({ body: { expectedStatuses: shown, ...body }, ...over }));
   const wire = (apps, refetched) => {
+    shown = Object.fromEntries(apps.map((a) => [String(a._id), a.status]));
     JobApplication.find.mockReset();
     createNotificationForUser.mockClear();
     Message.create.mockClear();
@@ -868,8 +880,9 @@ describe("bulkUpdateApplicationStatuses", () => {
     wire([mine, theirs], [{ applicant: { _id: "u-a1" }, toObject: () => ({ _id: "a1", applicant: { _id: "u-a1" } }) }]);
     const r = await run({ applicationIds: ["a1", "a2"], status: "shortlisted", employerNote: "good" });
     expect(mine).toMatchObject({ status: "shortlisted", employerNote: "good" });
-    expect(theirs.status).toBe("pending");
-    expect(theirs.save).not.toHaveBeenCalled();
+    expect(theirs.status).toBe("under_review");
+    expect(JobApplication.updateOne).toHaveBeenCalledTimes(1);
+    expect(JobApplication.updateOne.mock.calls[0][0]).toEqual({ _id: "a1", status: "under_review" });
     expect(createNotificationForUser).toHaveBeenCalledTimes(1);
     expect(Message.create).toHaveBeenCalledTimes(1);
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "employer.application.bulk_status_updated", targetId: "bulk", metadata: { status: "shortlisted", count: 1, applicationIds: ["a1"] } }));
@@ -878,50 +891,50 @@ describe("bulkUpdateApplicationStatuses", () => {
   });
 
   test.each([
-    ["under_review", /impressed/], ["shortlisted", /shortlisted/], ["approved", /approved/], ["hired", /Congratulations/], ["rejected", /Unfortunately/],
-  ])("WB-EMP-70 automated message text for %s", async (status, pattern) => {
-    wire([mkApp("a1")]);
+    ["under_review", "shortlisted", /shortlisted/], ["interviewed", "hired", /Congratulations/], ["under_review", "rejected", /Unfortunately/],
+  ])("WB-EMP-70 automated message text for %s -> %s", async (from, status, pattern) => {
+    wire([mkApp("a1", { status: from })]);
     await run({ applicationIds: ["a1"], status });
     expect(Message.create.mock.calls[0][0].content).toMatch(pattern);
   });
 
-  test("WB-EMP-71 'pending' sends a notification but no automated message; the hired audit is a warning; non-string notes are ignored; names/titles fall back", async () => {
+  test("WB-EMP-71 the hired audit is a warning; non-string notes are ignored; names/titles fall back", async () => {
     const a = mkApp("a1", { applicant: { _id: "u" }, vacancy: { employer: EMP }, employerNote: "keep" });
     wire([a]);
-    await run({ applicationIds: ["a1"], status: "pending", employerNote: 5 });
-    expect(Message.create).not.toHaveBeenCalled();
+    await run({ applicationIds: ["a1"], status: "shortlisted", employerNote: 5 });
     expect(a.employerNote).toBe("keep");
-    expect(createNotificationForUser.mock.calls[0][0].message).toBe("Your application for this job is now pending.");
-    wire([mkApp("a2")]);
+    expect(createNotificationForUser.mock.calls[0][0].message).toBe("Your application for this job is now shortlisted.");
+    wire([mkApp("a2", { status: "interviewed" })]);
     await run({ applicationIds: ["a2"], status: "hired" });
     expect(logAuditEvent.mock.calls[0][0].severity).toBe("warning");
-    wire([mkApp("a3", { applicant: { _id: "u" }, vacancy: { employer: EMP } })]);
+    wire([mkApp("a3", { status: "interviewed", applicant: { _id: "u" }, vacancy: { employer: EMP } })]);
     await run({ applicationIds: ["a3"], status: "hired" });
     expect(Message.create.mock.calls[0][0].content).toContain("Congratulations, there!");
   });
 
   test("WB-EMP-72 a live socket receives each automated message", async () => {
-    wire([mkApp("a1")]);
+    wire([mkApp("a1", { status: "interviewed" })]);
     const io = mkIo();
     await run({ applicationIds: ["a1"], status: "hired" }, { app: { get: jest.fn(() => io) } });
     expect(io.emit).toHaveBeenCalledWith("receive_message", expect.objectContaining({ conversationId: "c1" }));
   });
 
   test("WB-EMP-73 refetched applications without an applicant are returned unshaped", async () => {
-    wire([mkApp("a1")], [{ applicant: null, toObject: () => ({ _id: "a1", applicant: null }) }]);
+    wire([mkApp("a1", { status: "interviewed" })], [{ applicant: null, toObject: () => ({ _id: "a1", applicant: null }) }]);
     const { body } = await run({ applicationIds: ["a1"], status: "hired" });
     expect(body.applications[0].applicant).toBeNull();
   });
 
-  test("WB-EMP-74 KNOWN-ISSUE: notifications and messages are NOT best-effort here, so one failing notification returns 500 after the statuses were already saved (the single-update endpoint tolerates this); there is also no cap on applicationIds and no check of the current status", async () => {
-    const a = mkApp("a1", { status: "hired" });
+  test("WB-EMP-74 KNOWN-ISSUE: notifications and messages are NOT best-effort here, so one failing notification returns 500 after the statuses were already saved (the single-update endpoint tolerates this); there is also no cap on applicationIds", async () => {
+    const a = mkApp("a1", { status: "interviewed" });
     wire([a]);
     createNotificationForUser.mockRejectedValue(new Error("x"));
-    const r = await run({ applicationIds: ["a1"], status: "pending" });
-    expect(a.status).toBe("pending");
+    const r = await run({ applicationIds: ["a1"], status: "hired" });
+    expect(a.status).toBe("hired");
     expect(r.status).toBe(500);
     expect(r.body).toEqual({ message: "Failed to bulk update application statuses" });
   });
+
 });
 
 // ---------------------------------------------------------------------------

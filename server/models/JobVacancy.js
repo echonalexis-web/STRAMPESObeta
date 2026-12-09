@@ -13,6 +13,11 @@ const qualificationSchema = new mongoose.Schema({
     required: true,
     trim: true,
   },
+  // Shared skills catalog (utils/skillCatalog.js): the catalog id, or "custom:<normalized label>" for a typed
+  // skill that is not in the catalog (then custom is true). value stays the display label. Absent on older
+  // postings: they are read through utils/skillRefs.js and filled in by scripts/migrateSkillRefs.js.
+  skillId: { type: String, default: undefined },
+  custom: { type: Boolean, default: undefined },
   // Which document step a certification or licence belongs to (client form only).
   group: { type: String, enum: ["tesda", "clearance"], default: undefined },
   optional: {

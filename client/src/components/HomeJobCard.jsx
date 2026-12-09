@@ -17,7 +17,7 @@ export default function HomeJobCard({ job, onOpen, onSaveLogin, loggedIn = false
   const title = job?.title || t("homeJobs.untitled");
   const location = locationLine(job?.location) || t("homeJobs.locationUnknown");
   const salary = salaryAsPosted(job?.salary) || t("homeJobs.salaryNegotiable");
-  const openings = Number(job?.slots || 0);
+  const openings = Number(job?.remainingSlots ?? job?.slots ?? 0);
   const posted = postedAgo(job?.createdAt);
 
   return (

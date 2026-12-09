@@ -100,6 +100,7 @@ export const EXCLUDED = [
   '/admin/users/moderation',
   '/admin/find-account',
   '/admin/verification',
+  '/admin/id-review',
   '/admin/job-monitoring',
   '/admin/spes',
   '/admin/spes/postings',

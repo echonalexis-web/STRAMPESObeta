@@ -17,6 +17,7 @@ const CATEGORIES = [
   { key: "industry", label: "Industries" },
   { key: "jobType", label: "Job Types" },
   { key: "governmentIdType", label: "Government ID Types" },
+  { key: "skill", label: "Skills" },
 ];
 
 export default function SystemOptionsSettings() {
@@ -95,7 +96,7 @@ export default function SystemOptionsSettings() {
         <h2 id="system-options-title">Dropdown Catalogs</h2>
         <p className="mwb__subtitle">
           Add, retire, or remove the options applicants and employers see in the industry, job
-          type, and government ID dropdowns — changes apply without a redeploy.
+          type, government ID and skill dropdowns — changes apply without a redeploy.
         </p>
       </header>
 

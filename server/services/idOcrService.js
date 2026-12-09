@@ -4,6 +4,7 @@ const { getActiveValues } = require("./systemOptionService");
 const { parseIdText } = require("../utils/idOcrParser");
 const { logAuditEvent } = require("./auditService");
 const logger = require("../utils/logger");
+const { mergeOcrFlags } = require("./idVerification");
 
 // Bound retained in-memory upload buffers as well as concurrent WASM workers.
 const pending = [];
@@ -36,7 +37,16 @@ async function runIdOcr({ userId, file, runId, io }) {
     // Engine errors can include sensitive text or image contents; persist a code only.
     result = { runId, status: "failed", processedAt: new Date(), failureReason: "processing_failed" };
   }
-  const saved = await User.findOneAndUpdate(filter, { $set: { governmentIdOcr: result } }, { new: true });
+  // Fold the OCR cross-check (name, number, type, expiry) into the verification flags.
+  // Advice for the PESO officer only: the review status is not changed here.
+  const merged = mergeOcrFlags(user.governmentIdAutoCheck?.flags, result, {
+    profileName: user.name || [user.firstName, user.middleName, user.surname].filter(Boolean).join(" "),
+    idNumber: user.governmentIdNumber,
+    idType: user.governmentIdType,
+  });
+  const saved = await User.findOneAndUpdate(filter, {
+    $set: { governmentIdOcr: result, governmentIdAutoCheck: { flags: merged.flags, score: merged.score, checkedAt: new Date() } },
+  }, { new: true });
   await logAuditEvent({ actorId: userId, actorRole: "jobseeker", action: "user.id.ocr_processed", targetType: "user", targetId: String(userId), metadata: { status: result.status, engine: result.engine } });
   if (saved) io?.to(`user:${userId}`).emit("id:ocr:done", { governmentIdOcr: result });
 }

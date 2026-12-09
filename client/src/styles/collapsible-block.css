@@ -1,0 +1,44 @@
+/* Foldable form section (components/CollapsibleBlock.jsx): title and a one-line summary stay visible. */
+.cb__title { margin: 0; font-size: 1.1rem; }
+.cb__head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cb__head:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 4px; border-radius: 8px; }
+.cb__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 10px;
+  background: var(--pj-primary-light, #e8f5e9);
+  color: var(--pj-primary, #0d7a3d);
+  font-size: 18px;
+}
+.cb__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.cb__name { font-size: 1.1rem; font-weight: 700; color: var(--pj-text, #1f2937); }
+.cb__summary { font-size: 0.85rem; font-weight: 400; color: var(--pj-text-secondary, #475569); overflow-wrap: anywhere; }
+.cb__chevron { flex: 0 0 auto; color: var(--pj-text-secondary, #475569); font-size: 0.85rem; transition: transform 0.18s ease; }
+.cb.is-open .cb__chevron { transform: rotate(180deg); }
+.cb__body {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--pj-border, #e5e7eb);
+}
+.cb__hint { margin: 0 0 0.9rem; font-size: 0.85rem; color: var(--pj-text-secondary, #475569); }
+@media (prefers-reduced-motion: reduce) {
+  .cb__chevron { transition: none; }
+}

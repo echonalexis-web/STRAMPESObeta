@@ -530,3 +530,58 @@
   .aup-page .aup-back,
   .aup-page .aup-doclink { transition: none; }
 }
+
+/* ---------------- PESO assessment card (staff only, jobseeker accounts) ---------------- */
+.aup-peso__form { display: flex; flex-direction: column; gap: var(--ds-space-4); }
+.aup-peso__group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.aup-peso__legend {
+  padding: 0;
+  margin-bottom: var(--ds-space-2);
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+}
+.aup-peso__options { display: grid; grid-template-columns: 1fr; gap: var(--ds-space-2); }
+.aup-peso__option {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-tap);
+  padding: 0 var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-btn);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  cursor: pointer;
+}
+.aup-peso__option input { width: 18px; height: 18px; accent-color: var(--ds-green); flex-shrink: 0; }
+.aup-peso__option:has(input:checked) { background: var(--ds-mint); border-color: var(--ds-green); }
+.aup-peso__option:has(input:focus-visible) { outline: 2px solid var(--ds-green); outline-offset: 2px; }
+.aup-peso__field { display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.aup-peso__field label { color: var(--ds-text); font-size: var(--ds-text-sm); font-weight: 700; }
+.aup-peso__input {
+  width: 100%;
+  min-height: var(--ds-tap);
+  padding: 0 var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-btn);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-body);
+  font-size: var(--ds-text-sm);
+}
+.aup-peso__input:focus-visible { outline: 2px solid var(--ds-green); outline-offset: 2px; }
+.aup-peso__date { margin: 0; color: var(--ds-muted); font-size: var(--ds-text-sm); }
+.aup-peso__date.is-empty { font-style: italic; }
+.aup-peso__error,
+.aup-peso__ok { margin: 0; font-size: var(--ds-text-sm); }
+.aup-peso__error { color: #b42318; }
+.aup-peso__ok { color: var(--ds-green); }
+.aup-peso__save { align-self: stretch; }
+
+@media (min-width: 620px) {
+  .aup-peso__options { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .aup-peso__input { max-width: 420px; }
+  .aup-peso__save { align-self: flex-start; }
+}

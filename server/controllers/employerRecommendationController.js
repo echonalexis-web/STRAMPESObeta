@@ -81,6 +81,10 @@ exports.getRankedApplicants = async (req, res) => {
           ].filter((skill, index, skills) =>
             skills.findIndex(item => String(item).trim().toLowerCase() === String(skill).trim().toLowerCase()) === index
           ),
+          skillIds: Array.isArray(profile.skillIds) ? profile.skillIds : [],
+          twentyFirstCenturySkills: Array.isArray(profile.twentyFirstCenturySkills) ? profile.twentyFirstCenturySkills : [],
+          technicalSkillsInformal: Array.isArray(profile.technicalSkillsInformal) ? profile.technicalSkillsInformal : [],
+          technicalSkillsOther: profile.technicalSkillsOther || null,
           workExperience: applicantUser.workExperience || '',
           educationalAttainment: applicantUser.educationalAttainment || '',
           expectedSalaryMin: Number.isFinite(profile.expectedSalaryMin) ? profile.expectedSalaryMin : null,

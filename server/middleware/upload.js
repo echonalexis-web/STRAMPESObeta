@@ -323,6 +323,7 @@ module.exports = {
   singleFileUpload,
   validateFile,
   matchesDeclaredType,
+  stripImageMetadata,
   persistUploads,
   persistFields,
   cleanupUploadedFiles,

@@ -364,7 +364,7 @@ const applicantsSummary = async (filter, period) => {
   const sensitive = Boolean(filter.ageBracket);
 
   const statusOrder = ["pending", "under_review", "shortlisted", "approved", "rejected", "hired", "withdrawn"];
-  const statusRows = (result.byStatus || []).map((row) => ({ _id: row._id === "accepted" ? "hired" : row._id, value: row.value }));
+  const statusRows = (result.byStatus || []).map((row) => ({ _id: row._id === "accepted" ? "hired" : ["interview_scheduled", "interviewed"].includes(row._id) ? "shortlisted" : row._id, value: row.value }));
   const mergedStatus = [...statusRows.reduce((acc, row) => acc.set(row._id, (acc.get(row._id) || 0) + row.value), new Map())].map(([_id, value]) => ({ _id, value }));
 
   const cards = [card("applicants", totals.applicants, { sensitive })];

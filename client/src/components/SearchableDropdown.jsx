@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { FaChevronDown } from "react-icons/fa";
 
 export default function SearchableDropdown({
@@ -42,8 +43,9 @@ export default function SearchableDropdown({
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((opt) => opt.toLowerCase().includes(q));
+    const sorted = alphabetize(options);
+    if (!q) return sorted;
+    return sorted.filter((opt) => opt.toLowerCase().includes(q));
   }, [searchText, options]);
 
   const handleChange = (e) => {

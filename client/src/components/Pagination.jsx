@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import useFloatingClearance from "../hooks/useFloatingClearance";
+import useMediaQuery from "../hooks/useMediaQuery";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ELLIPSIS, PAGE_SIZES, clampPage, getPageItems, pageRange, totalPagesFor } from "../utils/pagination";
@@ -9,8 +11,11 @@ import "../styles/pagination.css";
 //
 // It always renders, including with one page, no results, and while loading: the summary
 // ("Showing 1 to 7 of 7" or "No results"), Previous and Next (disabled when unusable), the
-// current page as a selected button, and the rows-per-page selector. Under 560px the numbered
-// buttons collapse to "Page x of y".
+// current page as a selected button, and the rows-per-page selector.
+//
+// Phones (under 768px) get one compact card on every screen (pagination.css): Prev | "Page x of y" over
+// "Showing a to b of n" (or "No results") | Next, one row. There is no rows-per-page control on phones
+// (each list uses a fixed size there). An empty list reads "Page 1 of 1" with both buttons disabled.
 //
 //   <Pagination total={47} page={2} pageSize={10} onPageChange={...} onPageSizeChange={...}
 //     label={t("pagination.items.applications")} scrollTargetRef={cardRef} />
@@ -30,6 +35,8 @@ export default function Pagination({
   summaryExtra = null, // optional node shown right after the summary (for example a Clear filters button)
 }) {
   const { t } = useTranslation();
+  useFloatingClearance();
+  const isPhone = useMediaQuery("(max-width: 767px)");
   const summaryRef = useRef(null);
   const [announce, setAnnounce] = useState("");
 
@@ -49,7 +56,8 @@ export default function Pagination({
   const afterChange = (nextPage) => {
     setAnnounce(t("pagination.pageOf", { page: nextPage, pages: totalPages }));
     requestAnimationFrame(() => {
-      scrollTargetRef?.current?.scrollIntoView?.({ block: "start" });
+      const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scrollTargetRef?.current?.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
       summaryRef.current?.focus({ preventScroll: true });
     });
   };
@@ -68,7 +76,7 @@ export default function Pagination({
 
   return (
     <div className={`pager${variant === "card" ? " pager--card" : ""}`}>
-      {showPageSize ? (
+      {showPageSize && !isPhone ? (
         <label className="pager__size" htmlFor={`${idPrefix}-size`}>
           <span>{t("pagination.rowsPerPage")}</span>
           <select id={`${idPrefix}-size`} value={pageSize} disabled={disabled} onChange={(event) => changeSize(Number(event.target.value))}>
@@ -81,15 +89,16 @@ export default function Pagination({
         </label>
       ) : null}
 
-      <p className="pager__summary" ref={summaryRef} tabIndex={-1}>
+      <p className="pager__summary" ref={summaryRef} tabIndex={-1} aria-live="polite">
         {summary}
       </p>
       {summaryExtra ? <div className="pager__extra">{summaryExtra}</div> : null}
 
       <nav className="pager__nav" aria-label={t("pagination.label")}>
-        <button type="button" className="pager__btn pager__btn--step" disabled={disabled || current <= 1} onClick={() => go(current - 1)}>
+        <button type="button" className="pager__btn pager__btn--step pager__btn--prev" aria-label={t("pagination.previous")} disabled={disabled || current <= 1} onClick={() => go(current - 1)}>
           <ChevronLeft size={16} aria-hidden="true" />
           <span className="pager__step-text">{t("pagination.previous")}</span>
+          <span className="pager__step-short" aria-hidden="true">{t("pagination.previousShort")}</span>
         </button>
 
         <ul className="pager__pages">
@@ -118,8 +127,9 @@ export default function Pagination({
           {t("pagination.pageOf", { page: current, pages: totalPages })}
         </span>
 
-        <button type="button" className="pager__btn pager__btn--step" disabled={disabled || current >= totalPages} onClick={() => go(current + 1)}>
+        <button type="button" className="pager__btn pager__btn--step pager__btn--next" aria-label={t("pagination.next")} disabled={disabled || current >= totalPages} onClick={() => go(current + 1)}>
           <span className="pager__step-text">{t("pagination.next")}</span>
+          <span className="pager__step-short" aria-hidden="true">{t("pagination.nextShort")}</span>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </nav>

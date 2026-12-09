@@ -73,6 +73,7 @@ const getLoggedInMenuItems = (userRole, t) => {
         label: t("navbar.employmentJobs"),
         submenu: [
           { label: t("navbar.employerVerification"), to: "/admin/verification", icon: <FaBuilding aria-hidden="true" /> },
+          { label: t("navbar.idReview"), to: "/admin/id-review", icon: <FaUsersCog aria-hidden="true" /> },
           { label: t("staffRecovery.queue"), to: "/admin/account-recovery", icon: <FaUsersCog aria-hidden="true" /> },
           { label: t("navbar.jobMonitoring"), to: "/admin/job-monitoring", icon: <FaBriefcase aria-hidden="true" /> },
         ],
@@ -119,6 +120,7 @@ const getLoggedInMenuItems = (userRole, t) => {
         ],
       },
       { label: t("navbar.employerVerification"), to: "/admin/verification", icon: <FaBuilding aria-hidden="true" /> },
+      { label: t("navbar.idReview"), to: "/admin/id-review", icon: <FaUsersCog aria-hidden="true" /> },
       { label: t("staffRecovery.queue"), to: "/admin/account-recovery", icon: <FaUsersCog aria-hidden="true" /> },
       { label: t("navbar.jobMonitoring"), to: "/admin/job-monitoring", icon: <FaBriefcase aria-hidden="true" /> },
       // No Audit Trail here (superadmin-only) — this group exists so
@@ -453,7 +455,14 @@ export default function Navbar() {
     // The Superadmin Console item stays active on every console function page.
     if (to === "/superadmin") return location.pathname === "/superadmin" || location.pathname.startsWith("/superadmin/");
     if (to === "/news") return location.pathname === "/news" || location.pathname.startsWith("/news/");
-    if (to === "/employer") return location.pathname === "/employer" || location.pathname === "/employer-dashboard";
+    if (to === "/employer") {
+      return (
+        location.pathname === "/employer" ||
+        location.pathname === "/employer-dashboard" ||
+        location.pathname === "/employer/applicants" ||
+        location.pathname.startsWith("/employer/applicants/job/")
+      );
+    }
     if (to === "/dashboard") return location.pathname === "/dashboard";
     if (to === "/admin") return location.pathname === "/admin";
     if (path === "/spes/postings" || path === "/admin/spes/postings") {

@@ -331,3 +331,18 @@ body.has-modal-open .cb-root:not(.cb-root--sheet) {
   .cb-launcher { transition: none; }
   .cb-launcher:hover { transform: none; }
 }
+
+/* Phones: the help button (and the language button above it) rise with the messenger, above the
+   Browse Jobs bottom nav while it is on screen. */
+@media (max-width: 767.98px) {
+  .cb-root {
+    --cb-base: calc(max(12px, env(safe-area-inset-bottom)) + var(--bottom-nav-offset, 0px));
+    transition: bottom 200ms ease;
+  }
+  body:has(.jd-apply-bar, .pj-sticky-actions, .spes-form__bar) .cb-root {
+    --cb-base: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 767.98px) and (prefers-reduced-motion: reduce) {
+  .cb-root { transition: none; }
+}

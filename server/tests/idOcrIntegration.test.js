@@ -1,3 +1,4 @@
+process.env.GOVERNMENT_ID_HASH_SECRET = process.env.GOVERNMENT_ID_HASH_SECRET || "test-secret";
 jest.mock("../models/User", () => ({ findById: jest.fn(), findByIdAndUpdate: jest.fn(), findOneAndUpdate: jest.fn(), updateOne: jest.fn() }));
 jest.mock("../services/auditService", () => ({ logAuditEvent: jest.fn().mockResolvedValue() }));
 jest.mock("../services/systemOptionService", () => ({ getActiveValues: jest.fn().mockResolvedValue(new Set(["Passport"])) }));
@@ -45,7 +46,11 @@ test("engine failure is persisted safely and never edits authoritative fields", 
   const emit = jest.fn(), io = { to: jest.fn(() => ({ emit })) };
   await idOcr.runIdOcr({ userId: id, runId: "run", file, io });
   expect(ocr.extractText).toHaveBeenCalledWith(file.buffer, file.mimetype);
-  expect(User.findOneAndUpdate.mock.calls[1][1]).toEqual({ $set: { governmentIdOcr: expect.objectContaining({ status: "failed", failureReason: "processing_failed" }) } });
+  expect(User.findOneAndUpdate.mock.calls[1][1]).toEqual({ $set: {
+    governmentIdOcr: expect.objectContaining({ status: "failed", failureReason: "processing_failed" }),
+    // The failed run becomes a flag for the PESO officer; the review status is untouched.
+    governmentIdAutoCheck: expect.objectContaining({ flags: ["ocr_unreadable"] }),
+  } });
   expect(JSON.stringify(User.findOneAndUpdate.mock.calls)).not.toContain("private image contents");
   expect(emit).toHaveBeenCalledWith("id:ocr:done", expect.any(Object));
   expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "user.id.ocr_processed" }));

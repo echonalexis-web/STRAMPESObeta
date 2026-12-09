@@ -70,13 +70,16 @@ const SECTION_TITLES = {
 };
 
 const FONT_FAMILIES = [
-  { value: "'Segoe UI', Helvetica, Arial, sans-serif", label: "Segoe UI" },
-  { value: "Georgia, serif", label: "Georgia" },
-  { value: "'Times New Roman', serif", label: "Times New Roman" },
   { value: "Arial, sans-serif", label: "Arial" },
   { value: "Calibri, sans-serif", label: "Calibri" },
+  { value: "Georgia, serif", label: "Georgia" },
+  { value: "'Segoe UI', Helvetica, Arial, sans-serif", label: "Segoe UI" },
+  { value: "'Times New Roman', serif", label: "Times New Roman" },
   { value: "Verdana, sans-serif", label: "Verdana" },
 ];
+
+// The editor's starting font: Segoe UI (the list itself is alphabetical).
+const DEFAULT_FONT_FAMILY = FONT_FAMILIES.find((f) => f.label === "Segoe UI").value;
 
 const FONT_SIZE_OPTIONS = [10, 11, 12, 14, 16, 18, 24];
 // execCommand("fontSize") only accepts the legacy 1-7 scale, so real point
@@ -1339,7 +1342,7 @@ export default function ResumeStudio() {
             </div>
             <span className="rstudio-tb-divider" />
             <div className="rstudio-tb-group">
-              <select className="rstudio-tb-select rstudio-tb-select--font" onChange={handleFontFamily} defaultValue={FONT_FAMILIES[0].value} title="Font family">
+              <select className="rstudio-tb-select rstudio-tb-select--font" onChange={handleFontFamily} defaultValue={DEFAULT_FONT_FAMILY} title="Font family">
                 {FONT_FAMILIES.map((f) => (
                   <option key={f.value} value={f.value}>{f.label}</option>
                 ))}

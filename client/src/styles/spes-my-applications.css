@@ -7,8 +7,8 @@
 .spes-page.spes-apps {
   max-width: 1280px;
   margin: 0 auto;
-  /* Bottom room so the floating chatbot and help buttons never sit on the last row. */
-  padding: var(--ds-space-6) var(--ds-space-4) 128px;
+  /* 16px under the last row; room for the floating buttons is added only when the page scrolls (pagination.css). */
+  padding: var(--ds-space-6) var(--ds-space-4) calc(16px + env(safe-area-inset-bottom, 0px));
   display: grid;
   gap: var(--ds-space-5);
   align-content: start;
@@ -419,4 +419,12 @@
   .spes-app__panel-inner,
   .spes-app__chevron,
   .spes-tile { transition: none; }
+}
+
+/* Wide screens: drop the room reserved under the pager (112px pager margin plus the page
+   padding) for the fixed help and chat buttons. The content column is centered with free
+   space on both sides there, so nothing needs to be kept clear. */
+@media (min-width: 1400px) {
+  .spes-page.spes-apps { padding-bottom: var(--ds-space-4); }
+  .spes-apps .pager--card { margin-bottom: 0; }
 }

@@ -14,3 +14,48 @@
 .recovery-queue button:disabled { cursor: default; opacity: .5; }
 .recovery-queue table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
 .id-evidence img { display: block; max-width: 100%; height: auto; max-height: 30rem; object-fit: contain; margin-block: .75rem; }
+
+/* Confirm-the-details form (components/IdOcrReview.jsx): ID type and ID number match
+   the other inputs, and the confirm button sits clear of them. */
+.id-ocr .id-ocr-confirm-hint { color: #475569; }
+.id-ocr .id-ocr-form { align-items: start; margin-top: 0.75rem; }
+.id-ocr .id-ocr-form label {
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+.id-ocr .id-ocr-form input,
+.id-ocr .id-ocr-form select {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.id-ocr .id-ocr-form select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  cursor: pointer;
+}
+.id-ocr .id-ocr-form input:hover,
+.id-ocr .id-ocr-form select:hover { border-color: #94a3b8; }
+.id-ocr .id-ocr-form input:focus-visible,
+.id-ocr .id-ocr-form select:focus-visible {
+  outline: none;
+  border-color: #0d7a3d;
+  box-shadow: 0 0 0 3px rgba(13, 122, 61, 0.18);
+}
+.id-ocr .id-ocr-hint { font-size: 0.8rem; font-weight: 400; color: #64748b; }
+.id-ocr .id-ocr-warn { padding: 0.5rem 0.75rem; border-radius: 8px; background: #fffbeb; color: #92400e; }
+.id-ocr .id-ocr-confirm-btn { margin-top: 1rem; min-height: 44px; padding-inline: 1.25rem; }
+.id-ocr .id-ocr-confirm-btn:disabled { opacity: 0.55; cursor: not-allowed; }

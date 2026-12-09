@@ -10,7 +10,11 @@ const routeNeedsCompletedOnboarding = (role, pathname) => {
   }
 
   if (role === "employer") {
-    return ["/employer", "/employer-dashboard", "/post-job"].includes(pathname.replace(/\/+$/, ""));
+    const path = pathname.replace(/\/+$/, "");
+    return (
+      ["/employer", "/employer-dashboard", "/post-job", "/employer/applicants"].includes(path) ||
+      path.startsWith("/employer/applicants/job/")
+    );
   }
 
   return false;

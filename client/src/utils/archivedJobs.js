@@ -48,3 +48,21 @@ export const candidateLink = (candidate) => (candidate && !candidate.former && c
 
 // Stat values: null means "no data", shown as an em dash.
 export const statText = (value, suffix = "") => (value === null || value === undefined ? "—" : `${value}${suffix}`);
+
+// "SAN ISIDRO, BOAC, MARINDUQUE, REGION IV-B (MIMAROPA)" -> "San Isidro, Boac": the first two parts
+// (barangay and municipality), in Title case. The full address stays in the report.
+export const shortLocation = (location) => {
+  const parts = String(location || "").split(",").map((part) => part.trim()).filter(Boolean).slice(0, 2);
+  return parts.join(", ").toLowerCase().replace(/(^|[\s(-])([a-zñ])/g, (match, lead, letter) => lead + letter.toUpperCase());
+};
+
+// "Oct 5 – Nov 28"; a date carries its year only when that is not the current year.
+export const shortDateRange = (from, to, now = new Date(), locale = "en-US") => {
+  const fmt = (value) => {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return "";
+    const options = date.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" };
+    return date.toLocaleDateString(locale, options);
+  };
+  return [fmt(from), fmt(to)].filter(Boolean).join(" – ");
+};

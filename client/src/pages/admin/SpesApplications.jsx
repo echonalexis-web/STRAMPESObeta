@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { alphabetize } from "../../utils/alphabetize";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaTimes } from "react-icons/fa";
 import { Eye, FileText, Download, Clock, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -732,7 +733,7 @@ export default function SpesApplications() {
           {t("spes.monitoring.filterPosting")}
           <select value={postingId} onChange={(e) => setPostingId(e.target.value)}>
             <option value="">{t("spes.monitoring.allPostings")}</option>
-            {postings.map((p) => (
+            {alphabetize(postings, (p) => p.title).map((p) => (
               <option key={p._id} value={p._id}>{p.title}</option>
             ))}
           </select>

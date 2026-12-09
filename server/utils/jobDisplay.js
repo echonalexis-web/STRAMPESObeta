@@ -33,7 +33,25 @@ const getHiredCountMap = async (jobIds = []) => {
   }
 
   const aggregateRows = await JobApplication.aggregate([
-    { $match: { vacancy: { $in: jobIds }, status: { $in: ["hired", "Accepted"] } } },
+    { $match: { vacancy: { $in: jobIds }, status: { $in: ["hired", "Accepted"] }, employmentEndedAt: null } },
+    { $group: { _id: "$vacancy", total: { $sum: 1 } } },
+  ]);
+
+  return aggregateRows.reduce((accumulator, row) => {
+    accumulator[String(row._id)] = Number(row.total || 0);
+    return accumulator;
+  }, {});
+};
+
+// Applicants an employer has approved but not yet hired. Shown next to the total and remaining
+// slots on the job page; they do not reduce remainingSlots (only a hire fills a slot).
+const getApprovedCountMap = async (jobIds = []) => {
+  if (!Array.isArray(jobIds) || jobIds.length === 0) {
+    return {};
+  }
+
+  const aggregateRows = await JobApplication.aggregate([
+    { $match: { vacancy: { $in: jobIds }, status: "approved" } },
     { $group: { _id: "$vacancy", total: { $sum: 1 } } },
   ]);
 
@@ -97,8 +115,12 @@ const normalizeFeaturedOrdering = async (jobs = []) => {
   );
 };
 
+// Every slot taken by a hire: such a posting is off every feed.
+const isFilledJob = (job) => Number(job?.slots || 0) > 0 && Number(job?.remainingSlots) === 0;
+
 const getHomepageJobsPayload = async (jobs, limit = 4) => {
-  const jobIds = jobs.map((job) => job._id);
+  const allHired = await getHiredCountMap(jobs.map((job) => job._id));
+  jobs = jobs.filter((job) => !(Number(job.slots || 0) > 0 && Number(allHired[String(job._id)] || 0) >= Number(job.slots)));
   const orderedJobs = sortByFeaturedThenRecent(jobs, limit);
   const orderedIds = orderedJobs.map((job) => job._id);
   const [countMap, hiredCountMap] = await Promise.all([
@@ -113,7 +135,9 @@ module.exports = {
   attachApplicationCounts,
   getApplicationCountMap,
   getHiredCountMap,
+  getApprovedCountMap,
   getHomepageJobsPayload,
+  isFilledJob,
   normalizeFeaturedOrdering,
   sortByFeaturedThenRecent,
 };

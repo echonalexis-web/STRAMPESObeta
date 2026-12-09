@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import useMediaQuery from "./useMediaQuery";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginateList, parsePage, parsePageSize, reconcilePage } from "../utils/pagination";
 
 // Client-side pagination for a list that is already in memory.
@@ -11,12 +12,15 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginateList, parsePage, parsePageSize, 
 // - resetKey: change it when a filter, the search or the sort changes; the list returns to page 1.
 // - urlSync: keep page and pageSize in the query string (for pages that already sync filters there).
 // - The page is clamped, so a list that shrinks never leaves you on an empty page.
-export default function usePagination(items, { pageSize: initialSize = DEFAULT_PAGE_SIZE, pageSizes = PAGE_SIZES, resetKey = "", urlSync = false } = {}) {
+export default function usePagination(items, { pageSize: initialSize = DEFAULT_PAGE_SIZE, pageSizes = PAGE_SIZES, resetKey = "", urlSync = false, phonePageSize = null } = {}) {
+  const isPhone = useMediaQuery("(max-width: 767px)");
   const [searchParams, setSearchParams] = useSearchParams();
   const [state, setState] = useState({ page: 1, pageSize: initialSize, key: resetKey });
 
   const page = urlSync ? parsePage(searchParams.get("page")) : state.page;
-  const pageSize = urlSync ? parsePageSize(searchParams.get("pageSize"), pageSizes, initialSize) : state.pageSize;
+  const storedSize = urlSync ? parsePageSize(searchParams.get("pageSize"), pageSizes, initialSize) : state.pageSize;
+  // phonePageSize: a fixed size on phones that no saved size (state or ?pageSize=) can override.
+  const pageSize = phonePageSize && isPhone ? phonePageSize : storedSize;
 
   // Adjusting state while rendering (no effect): a new resetKey means back to page 1.
   if (!urlSync && state.key !== resetKey) {

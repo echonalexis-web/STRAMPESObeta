@@ -471,3 +471,15 @@ body:has(.drawer-overlay) .fm-root:not(:has(.fm-panel)) {
   .fm-bubble-btn, .fm-send-btn { transition: none; }
   .fm-bubble-btn:hover { transform: none; }
 }
+
+/* Phones: sit above the Browse Jobs bottom nav while it is on screen (--bottom-nav-offset is set by
+   jobBoardNav/SectionJumpNav and removed when it goes). 0 on every other page, so nothing moves. */
+@media (max-width: 767.98px) {
+  .fm-root {
+    bottom: calc(max(var(--ds-space-3, 12px), env(safe-area-inset-bottom)) + var(--bottom-nav-offset, 0px));
+    transition: bottom 200ms ease;
+  }
+}
+@media (max-width: 767.98px) and (prefers-reduced-motion: reduce) {
+  .fm-root { transition: none; }
+}

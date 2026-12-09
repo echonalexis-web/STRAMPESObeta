@@ -1,6 +1,6 @@
 import { formatPhoneDisplay } from "../utils/phoneIntl";
-import { useEffect, useMemo, useState, useContext } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { employerAPI, messageAPI } from "../services/api";
 import "../styles/employer-dashboard.css";
 import { API_URL } from "../services/api";
@@ -26,10 +26,16 @@ import {
   MATCH_TIER_LEGACY_CLASS,
 } from "../utils/qualifications";
 import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS } from "../constants/jobTypes";
+import { REJECTION_REASONS, OTHER_REASON, REASON_OTHER_MAX } from "../constants/applicationReasons";
+import { canonicalStatus, canTransition, canScheduleInterview, STATUS_LABELS, CONFIRM_COPY } from "../constants/applicationTransitions";
+import { useConfirm } from "../components/feedback/context";
+import "../styles/reason-picker.css";
 import { useSystemOptions } from "../hooks/useSystemOptions";
 import InterviewScheduleModal from "../components/InterviewScheduleModal";
 import SecureFileLink from "../components/SecureFileLink";
 import ResumeViewerModal from "../components/ResumeViewerModal";
+import ApplicantDetailModal from "../components/ApplicantDetailModal";
+import JobMatchWeightsSection from "../components/JobMatchWeightsSection";
 import { useRankedApplicants } from "../hooks/useRankedApplicants";
 import { useSwipeable } from "react-swipeable";
 import { useTranslation } from "react-i18next";
@@ -37,7 +43,19 @@ import PageHero from "../components/PageHero";
 import MetricCard from "../components/MetricCard";
 import ArchivedJobsTab from "../components/ArchivedJobsTab";
 import StateBlock from "../components/StateBlock";
+import Pagination from "../components/Pagination";
+import EndEmploymentDialog from "../components/EndEmploymentDialog";
+import usePagination from "../hooks/usePagination";
 import Reveal from "../components/Reveal";
+import ApplicantsJobGrid from "../components/ApplicantsJobGrid";
+import ApplicantsJobHeader from "../components/ApplicantsJobHeader";
+import {
+  filterApplicantJobs,
+  sortApplicantJobs,
+  jobIdFromSplat,
+  applicantsListPath,
+  applicantsJobPath,
+} from "../utils/applicantJobs";
 import {
   Archive,
   ArrowRight,
@@ -82,6 +100,7 @@ import {
   FaChevronRight,
   FaTrashAlt,
   FaRedo,
+  FaSlidersH,
 } from "react-icons/fa";
 
 const SALARY_GRADES = [
@@ -154,6 +173,17 @@ const statusClass = (value) => {
   return "gray";
 };
 
+// Badge + location for a job on the Applicants tab (same rules as the Job Postings card).
+const jobStatusMeta = (job, funnel) => {
+  const isClosed = String(job.status || "active").toLowerCase() === "closed";
+  const filled = job.slots ? funnel.hired >= job.slots : false;
+  return {
+    label: isClosed ? "closed" : filled ? "filled" : (job.status || "active"),
+    pillClass: isClosed ? "red" : filled ? "blue" : statusClass(job.status || "active"),
+    location: formatJobLocation(job.location),
+  };
+};
+
 const normalizeApplicationStatus = (value) => {
   const normalized = String(value || "").toLowerCase();
   if (normalized === "applied") return "pending";
@@ -205,12 +235,15 @@ const relativeAge = (value) => {
 
 // Roll a job's applicant list up into a funnel. `new` = still-pending (unreviewed).
 const jobFunnel = (apps = []) => {
-  const f = { total: apps.length, new: 0, shortlisted: 0, hired: 0, rejected: 0 };
+  const f = { total: apps.length, new: 0, shortlisted: 0, hired: 0, ended: 0, rejected: 0 };
   apps.forEach((a) => {
     const s = normalizeApplicationStatus(a.status);
     if (s === "pending") f.new += 1;
-    else if (s === "shortlisted") f.shortlisted += 1;
-    else if (s === "hired") f.hired += 1;
+    else if (["shortlisted", "interview_scheduled", "interviewed"].includes(s)) f.shortlisted += 1; // still a shortlisted candidate
+    else if (s === "hired") {
+      f.hired += 1;
+      if (a.employmentEndedAt) f.ended += 1;
+    }
     else if (s === "rejected") f.rejected += 1;
   });
   return f;
@@ -227,7 +260,7 @@ const daysUntilDeadline = (value) => {
 
 const normalizeRecentApplicantStatus = (value) => {
   const normalized = normalizeApplicationStatus(value);
-  if (["active", "hired", "shortlisted", "approved", "under_review", "rejected", "withdrawn"].includes(normalized)) return normalized;
+  if (["active", "hired", "shortlisted", "interview_scheduled", "interviewed", "approved", "under_review", "rejected", "withdrawn"].includes(normalized)) return normalized;
   return "pending";
 };
 
@@ -247,8 +280,9 @@ const getInitials = (name) => {
 };
 
 const normalizeDrawerStatus = (value) => {
-  const normalized = normalizeApplicationStatus(value);
-  if (["pending", "shortlisted", "hired", "rejected"].includes(normalized)) return normalized;
+  // Older names read as the step they stood for (reviewed = under review, approved = shortlisted).
+  const normalized = canonicalStatus(value);
+  if (["pending", "under_review", "shortlisted", "interview_scheduled", "interviewed", "hired", "rejected"].includes(normalized)) return normalized;
   return "pending";
 };
 
@@ -354,13 +388,27 @@ function SwipeableJobCard({
 export default function EmployerDashboard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const routeParams = useParams();
+  const { pathname } = useLocation();
   const { user } = useContext(AuthContext);
+
+  // The URL is the single source of truth for the Applicants tab:
+  //   /employer/applicants                  -> job list
+  //   /employer/applicants/job/:jobId       -> that job's applicants
+  const onApplicantsRoute = pathname.replace(/\/+$/, "").startsWith("/employer/applicants");
+  const selectedJobId = onApplicantsRoute ? jobIdFromSplat(routeParams["*"]) : null;
 
   // Admin-maintainable catalog (item 11) — live from the server, with the
   // old hardcoded list as a fallback for first paint / offline.
   const { options: JOB_TYPES } = useSystemOptions("jobType", { fallback: JOB_TYPES_FALLBACK, extra: ["Remote"] });
 
-  const [activeTab, setActiveTab] = useState("overview");
+  const [tabState, setTabState] = useState("overview");
+  const activeTab = onApplicantsRoute ? "applicants" : tabState;
+  const setActiveTab = (tab) => {
+    setTabState(tab);
+    if (tab === "applicants") navigate(applicantsListPath());
+    else if (onApplicantsRoute) navigate("/employer");
+  };
   const [stats, setStats] = useState({
     totalJobs: 0,
     activeJobs: 0,
@@ -376,7 +424,12 @@ export default function EmployerDashboard() {
   const [openJobMenuId, setOpenJobMenuId] = useState(null);
   const [jobMenuPos, setJobMenuPos] = useState({ top: 0, left: 0 });
   const [jobApplicants, setJobApplicants] = useState({});
-  const [selectedJobId, setSelectedJobId] = useState(null);
+  const [applicantJobSearch, setApplicantJobSearch] = useState("");
+  const [applicantJobSort, setApplicantJobSort] = useState("attention");
+  const selectedJob = useMemo(
+    () => jobs.find((job) => job._id === selectedJobId) || null,
+    [jobs, selectedJobId]
+  );
   const [recentApplicants, setRecentApplicants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -395,7 +448,7 @@ export default function EmployerDashboard() {
     filteredTotal: rankedFilteredTotal,
     disqualifiedCount: rankedDisqualifiedCount,
     refetch: refetchRanked,
-  } = useRankedApplicants(selectedJobId, { sortBy, onlyMeetsRequired: onlyMustHaves });
+  } = useRankedApplicants(selectedJob ? selectedJobId : null, { sortBy, onlyMeetsRequired: onlyMustHaves });
 
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
   const [editingJob, setEditingJob] = useState(null);
@@ -414,10 +467,6 @@ export default function EmployerDashboard() {
   const [isSchedulingInterview, setIsSchedulingInterview] = useState(false);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
-  // On mobile the Applicants tab is a two-step (master-detail) flow: pick a
-  // job from the list first, then drill into its ranked table. This tracks
-  // which step is showing; it's irrelevant on desktop, where both show at once.
-  const [mobileApplicantsDrilledIn, setMobileApplicantsDrilledIn] = useState(false);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
   // Purely visual: whether the "Matching at a glance" guide is expanded below
   // 1101px (it is always open in the desktop side column via CSS).
@@ -428,7 +477,27 @@ export default function EmployerDashboard() {
 
   const [selectedApplicants, setSelectedApplicants] = useState([]);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+
+  // Opening a different job (or going back to the list) starts from the defaults.
+  // Adjusted during render, so the new job never paints with the old job's filters.
+  const [filtersForJobId, setFiltersForJobId] = useState(selectedJobId);
+  if (filtersForJobId !== selectedJobId) {
+    setFiltersForJobId(selectedJobId);
+    setStatusFilter("all");
+    setSortBy("match");
+    setOnlyMustHaves(false);
+    setSelectedApplicants([]);
+  }
   const [rejectDialog, setRejectDialog] = useState(null);
+  const confirm = useConfirm();
+  // Optional preset reason picked in the reject dialog (revision item 8).
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectReasonOther, setRejectReasonOther] = useState("");
+  const closeRejectDialog = () => {
+    setRejectDialog(null);
+    setRejectReason("");
+    setRejectReasonOther("");
+  };
 
   // Swipe state: which job card is open
   const [openSwipeId, setOpenSwipeId] = useState(null);
@@ -467,12 +536,6 @@ export default function EmployerDashboard() {
     return () => window.removeEventListener("resize", handleResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (selectedJobId && activeTab === "applicants") {
-      refetchRanked();
-    }
-  }, [selectedJobId, activeTab]);
 
   useEffect(() => {
     if (!successToast) return;
@@ -554,11 +617,6 @@ export default function EmployerDashboard() {
   };
 
   const selectedJobApplicants = selectedJobId ? jobApplicants[selectedJobId] || [] : [];
-  const selectedJob = useMemo(
-    () => jobs.find((job) => job._id === selectedJobId) || null,
-    [jobs, selectedJobId]
-  );
-
   const archivedJobs = useMemo(
     () => jobs.filter((job) => job.archived || job.status === "closed"),
     [jobs]
@@ -577,35 +635,51 @@ export default function EmployerDashboard() {
     return map;
   }, [jobApplicants]);
   const funnelFor = (jobId) => funnelByJob[jobId] || { total: 0, new: 0, shortlisted: 0, hired: 0, rejected: 0 };
+  // Every slot of the open job is taken: no more hires (the server refuses them as well).
+  const hireBlocked = Boolean(selectedJob) && Number(selectedJob.slots) > 0 && funnelFor(selectedJob._id).hired - funnelFor(selectedJob._id).ended >= Number(selectedJob.slots);
 
-  // Live jobs ordered for the applicants-tab picker: most unreviewed first.
+  // Live jobs in the order the Applicants list opens with: most unreviewed first.
+  // The prev/next arrows in a job's header walk this order.
   const railJobs = useMemo(
-    () => [...liveJobs].sort((a, b) => funnelFor(b._id).new - funnelFor(a._id).new),
+    () => sortApplicantJobs(liveJobs, funnelFor, "attention"),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [liveJobs, funnelByJob]
   );
-  const RAIL_CHIP_LIMIT = 4;
   const stepSelectedJob = (delta) => {
-    if (!railJobs.length) return;
+    if (railJobs.length < 2) return;
     const idx = railJobs.findIndex((j) => j._id === selectedJobId);
     const nextIdx = idx === -1 ? 0 : (idx + delta + railJobs.length) % railJobs.length;
-    setSelectedJobId(railJobs[nextIdx]._id);
+    navigate(applicantsJobPath(railJobs[nextIdx]._id));
   };
 
-  // Picking a job from the applicants-tab rail: on mobile this also drills
-  // into the detail (table) step, since the list and table never show together there.
-  const selectJobForApplicants = (jobId) => {
-    setSelectedJobId(jobId);
-    if (isMobile) setMobileApplicantsDrilledIn(true);
+  // The list view's own search + sort (jobs with unreviewed applicants first by default).
+  const applicantListJobs = useMemo(
+    () => sortApplicantJobs(filterApplicantJobs(liveJobs, applicantJobSearch), funnelFor, applicantJobSort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveJobs, applicantJobSearch, applicantJobSort, funnelByJob]
+  );
+
+  // The job list of the Applicants tab, a page at a time (8 per page on phones).
+  const jobsListPager = usePagination(applicantListJobs, { resetKey: `${applicantJobSearch}|${applicantJobSort}`, phonePageSize: 8 });
+
+  // Scroll: opening a job starts at its top; coming back to the list restores where it was.
+  const listScrollRef = useRef(0);
+  const wasInJobRef = useRef(false);
+  const inJobView = activeTab === "applicants" && !!selectedJobId;
+  useLayoutEffect(() => {
+    if (inJobView) window.scrollTo(0, 0);
+    else if (wasInJobRef.current && activeTab === "applicants") window.scrollTo(0, listScrollRef.current);
+    wasInJobRef.current = inJobView;
+  }, [inJobView, selectedJobId, activeTab]);
+
+  const openApplicantsJob = (jobId) => {
+    listScrollRef.current = window.scrollY;
+    navigate(applicantsJobPath(jobId));
   };
 
   // Jumping to a specific job's applicants from elsewhere (the Jobs tab, the
-  // overview's "Review N applicants" shortcut on a job card, etc).
-  const viewJobApplicants = (jobId) => {
-    setSelectedJobId(jobId);
-    setActiveTab("applicants");
-    setMobileApplicantsDrilledIn(true);
-  };
+  // archived tab, etc).
+  const viewJobApplicants = (jobId) => navigate(applicantsJobPath(jobId));
 
   const visibleJobs = useMemo(() => {
     const query = jobSearch.trim().toLowerCase();
@@ -699,15 +773,9 @@ export default function EmployerDashboard() {
 
         setJobApplicants(nextApplicants);
         setRecentApplicants(allApplicants.slice(0, 5));
-
-        const currentJobExists = jobsArray.some(job => job._id === selectedJobId);
-        if (!selectedJobId || !currentJobExists) {
-          setSelectedJobId(jobsArray[0]?._id ?? null);
-        }
       } else {
         setJobApplicants({});
         setRecentApplicants([]);
-        setSelectedJobId(null);
       }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to load employer dashboard");
@@ -840,7 +908,7 @@ export default function EmployerDashboard() {
         delete newState[jobToDelete._id];
         return newState;
       });
-      if (selectedJobId === jobToDelete._id) setSelectedJobId(null);
+      if (selectedJobId === jobToDelete._id) navigate(applicantsListPath(), { replace: true });
       const statsResponse = await employerAPI.getStats();
       setStats(statsResponse.data || {
         totalJobs: 0, activeJobs: 0, totalApplicants: 0, pendingReview: 0, shortlisted: 0, hired: 0,
@@ -872,6 +940,19 @@ export default function EmployerDashboard() {
       : app);
     (async () => {
       try {
+        // Opening a pending application to review it moves it to Under Review, once. The server ignores
+        // it for anything that is no longer pending, and a failure here must not stop the drawer opening.
+        if (canonicalStatus(application.status) === "pending") {
+          try {
+            const { data } = await employerAPI.markUnderReview(application._id);
+            if (data?.changed) {
+              refetchRanked();
+              loadDashboardData();
+            }
+          } catch {
+            // best effort
+          }
+        }
         const resp = await employerAPI.getApplicantsForJob(selectedJobId);
         const apps = resp.data || [];
         const found = apps.find(a => String(a._id) === String(application._id)) || application;
@@ -890,13 +971,28 @@ export default function EmployerDashboard() {
     if (!isVerifiedEmployer) { setShowVerificationModal(true); return; }
     if (!selectedApplication?._id) return;
 
-    if (drawerStatus === "rejected") {
+    // The status this page showed; the server refuses the change if it is no longer the stored one.
+    const expectedStatus = canonicalStatus(selectedApplication.status);
+    const changed = drawerStatus !== expectedStatus;
+    if (changed && !canTransition(expectedStatus, drawerStatus)) {
+      setError(`A ${expectedStatus} application can't be moved to ${drawerStatus}.`);
+      return;
+    }
+
+    if (changed && drawerStatus === "rejected") {
       setRejectDialog({
         kind: "drawer",
         applicationId: selectedApplication._id,
+        expectedStatus,
         applicantName: selectedApplication.applicant?.name || "this applicant",
       });
       return;
+    }
+
+    // Shortlist and Hire are each confirmed first; Hire says it is final.
+    if (changed && CONFIRM_COPY[drawerStatus]) {
+      const name = selectedApplication.applicant?.name || "this applicant";
+      if (!(await confirm(CONFIRM_COPY[drawerStatus](name)))) return;
     }
 
     const updatedApplication = { ...selectedApplication, status: drawerStatus, employerNote: drawerNote };
@@ -922,6 +1018,7 @@ export default function EmployerDashboard() {
       await employerAPI.updateApplicationStatus(selectedApplication._id, {
         status: drawerStatus,
         employerNote: drawerNote,
+        expectedStatus,
       });
       setSuccessToast("Application updated successfully");
       setSelectedApplication(null);
@@ -975,22 +1072,43 @@ export default function EmployerDashboard() {
       return;
     }
 
+    // Only the selected applicants this move is valid for (a hired or rejected one cannot be moved).
+    const byId = new Map(rankedApplicants.map((app) => [String(app._id), app]));
+    const eligibleIds = selectedApplicants.filter((id) => canTransition(byId.get(String(id))?.status, status));
+    const leftOut = selectedApplicants.length - eligibleIds.length;
+    if (eligibleIds.length === 0) {
+      setError(`None of the selected applicants can be ${status === "rejected" ? "rejected" : "shortlisted"}. Only applicants that are under review can be shortlisted or rejected; open a pending one with Review first.`);
+      return;
+    }
+    const expectedStatuses = Object.fromEntries(eligibleIds.map((id) => [String(id), canonicalStatus(byId.get(String(id))?.status)]));
+
     if (status === "rejected") {
       setRejectDialog({
         kind: "bulk",
-        applicationIds: [...selectedApplicants],
-        applicantName: `${selectedApplicants.length} selected applicants`,
+        applicationIds: eligibleIds,
+        expectedStatuses,
+        leftOut,
+        applicantName: `${eligibleIds.length} selected applicants`,
       });
       return;
     }
+
+    if (!(await confirm({
+      title: `Shortlist ${eligibleIds.length} applicant${eligibleIds.length === 1 ? "" : "s"}?`,
+      message: leftOut
+        ? `${leftOut} selected applicant${leftOut === 1 ? " can't" : "s can't"} be shortlisted and will stay as they are.`
+        : "Each applicant is told they were shortlisted. Next you can schedule interviews, or reject them.",
+      confirmLabel: "Shortlist",
+    }))) return;
 
     setIsBulkUpdating(true);
     setError("");
 
     try {
       const response = await employerAPI.bulkUpdateApplicationStatuses({
-        applicationIds: selectedApplicants,
+        applicationIds: eligibleIds,
         status,
+        expectedStatuses,
       });
 
       setSuccessToast(`Successfully ${status === 'shortlisted' ? 'shortlisted' : status === 'rejected' ? 'rejected' : 'updated'} ${response.data.updated} applicants`);
@@ -1005,6 +1123,7 @@ export default function EmployerDashboard() {
       setTimeout(() => loadDashboardData(), 3000);
     } catch (err) {
       setError(err.response?.data?.message || "Failed to bulk update applicants");
+      if (err.response?.status === 409) refetchRanked();
     } finally {
       setIsBulkUpdating(false);
     }
@@ -1013,14 +1132,28 @@ export default function EmployerDashboard() {
   const confirmRejectDialog = async () => {
     if (!rejectDialog) return;
 
+    if (rejectDialog.kind !== "no-show" && rejectReason === OTHER_REASON && !rejectReasonOther.trim()) {
+      setError("Please describe the reason for rejecting.");
+      return;
+    }
+    const reasonFields = rejectReason
+      ? { rejectionReason: rejectReason, rejectionReasonOther: rejectReason === OTHER_REASON ? rejectReasonOther.trim() : "" }
+      : {};
+
     try {
       if (rejectDialog.kind === "single") {
-        await employerAPI.updateApplicationStatus(rejectDialog.applicationId, { status: "rejected" });
+        await employerAPI.updateApplicationStatus(rejectDialog.applicationId, {
+          status: "rejected",
+          expectedStatus: rejectDialog.expectedStatus,
+          ...reasonFields,
+        });
         setSuccessToast("Application rejected successfully");
       } else if (rejectDialog.kind === "bulk") {
         const response = await employerAPI.bulkUpdateApplicationStatuses({
           applicationIds: rejectDialog.applicationIds,
           status: "rejected",
+          expectedStatuses: rejectDialog.expectedStatuses,
+          ...reasonFields,
         });
         setSuccessToast(`Successfully rejected ${response.data.updated} applicants`);
         setSelectedApplicants([]);
@@ -1028,6 +1161,8 @@ export default function EmployerDashboard() {
         await employerAPI.updateApplicationStatus(rejectDialog.applicationId, {
           status: "rejected",
           employerNote: drawerNote,
+          expectedStatus: rejectDialog.expectedStatus,
+          ...reasonFields,
         });
         setSuccessToast("Application rejected successfully");
       } else if (rejectDialog.kind === "no-show") {
@@ -1035,7 +1170,7 @@ export default function EmployerDashboard() {
         setSuccessToast("Marked as a no-show and rejected");
       }
 
-      setRejectDialog(null);
+      closeRejectDialog();
       await refetchRanked();
       const statsResponse = await employerAPI.getStats();
       setStats(statsResponse.data || {
@@ -1049,25 +1184,37 @@ export default function EmployerDashboard() {
       setTimeout(() => loadDashboardData(), 3000);
     } catch (err) {
       setError(err.response?.data?.message || (rejectDialog.kind === "no-show" ? "Failed to mark as a no-show" : "Failed to reject applicant"));
+      if (err.response?.status === 409) {
+        closeRejectDialog();
+        refetchRanked();
+      }
     }
   };
 
   const handleQuickStatusChange = async (applicationId, status) => {
     if (!isVerifiedEmployer) { setShowVerificationModal(true); return; }
 
-    if (status === "rejected") {
-      const applicant = rankedApplicants.find((app) => app._id === applicationId);
-      setRejectDialog({
-        kind: "single",
-        applicationId,
-        applicantName: applicant?.applicant?.name || "this applicant",
-      });
+    const target = rankedApplicants.find((app) => app._id === applicationId);
+    const expectedStatus = canonicalStatus(target?.status);
+    const name = target?.applicant?.name || "this applicant";
+    // The table only offers valid moves; this guards a stale row.
+    if (!canTransition(expectedStatus, status)) {
+      setError(`A ${expectedStatus} application can't be moved to ${status}.`);
       return;
     }
 
+    // Reject has its own dialog (reason and confirm).
+    if (status === "rejected") {
+      setRejectDialog({ kind: "single", applicationId, expectedStatus, applicantName: name });
+      return;
+    }
+
+    // Shortlist and Hire are each confirmed first; Hire says it is final.
+    if (!(await confirm(CONFIRM_COPY[status](name)))) return;
+
     try {
-      await employerAPI.updateApplicationStatus(applicationId, { status });
-      setSuccessToast(`Application ${status === 'shortlisted' ? 'shortlisted' : status === 'rejected' ? 'rejected' : 'updated'} successfully`);
+      await employerAPI.updateApplicationStatus(applicationId, { status, expectedStatus });
+      setSuccessToast(`Application ${status === 'shortlisted' ? 'shortlisted' : status === 'hired' ? 'hired' : 'updated'} successfully`);
 
       await refetchRanked();
       const statsResponse = await employerAPI.getStats();
@@ -1078,12 +1225,27 @@ export default function EmployerDashboard() {
       setTimeout(() => loadDashboardData(), 3000);
     } catch (err) {
       setError(err.response?.data?.message || "Failed to update application status");
+      if (err.response?.status === 409) refetchRanked();
     }
   };
 
   const handleOpenScheduleInterview = (application) => {
     if (!isVerifiedEmployer) { setShowVerificationModal(true); return; }
     setInterviewApplication(application);
+  };
+
+  // "End employment" on a hired applicant: ask why, then save; the slot is free again.
+  const [endEmploymentFor, setEndEmploymentFor] = useState(null);
+  const handleEndEmployment = (application) => {
+    if (!isVerifiedEmployer) { setShowVerificationModal(true); return; }
+    setEndEmploymentFor(application);
+  };
+  const confirmEndEmployment = async (body) => {
+    await employerAPI.endEmployment(endEmploymentFor._id, body);
+    setEndEmploymentFor(null);
+    setSuccessToast("Employment ended. The slot is free again.");
+    await refetchRanked();
+    await loadDashboardData();
   };
 
   const handleMarkNoShow = (application) => {
@@ -1102,14 +1264,14 @@ export default function EmployerDashboard() {
       return;
     }
     const selected = rankedApplicants.filter((app) => selectedApplicants.includes(app._id));
-    const eligible = selected.filter((app) => !["hired", "rejected"].includes(normalizeApplicationStatus(app.status)));
+    const eligible = selected.filter((app) => canScheduleInterview(app.status));
 
     if (eligible.length === 0) {
-      setError("Selected applicants are already hired or rejected");
+      setError("Only shortlisted applicants can be scheduled for an interview.");
       return;
     }
     if (eligible.length < selected.length) {
-      setSuccessToast(`${selected.length - eligible.length} already hired/rejected applicant(s) were left out`);
+      setSuccessToast(`${selected.length - eligible.length} applicant(s) that are not shortlisted were left out`);
     }
     setBulkInterviewApplications(eligible);
   };
@@ -1123,7 +1285,7 @@ export default function EmployerDashboard() {
           applicationIds: bulkInterviewApplications.map((app) => app._id),
           ...interviewData,
         });
-        const skippedNote = response.data.skipped ? ` (${response.data.skipped} already hired/rejected were skipped)` : "";
+        const skippedNote = response.data.skipped ? ` (${response.data.skipped} could not be scheduled)` : "";
         setSuccessToast(`Scheduled interviews for ${response.data.updated} applicants${skippedNote}`);
         setBulkInterviewApplications(null);
         setSelectedApplicants([]);
@@ -1163,15 +1325,15 @@ export default function EmployerDashboard() {
   // transformation left on the client is the status funnel.
   const filteredAndSortedApplicants = useMemo(() => {
     if (statusFilter === "all") return rankedApplicants;
-    return rankedApplicants.filter(app => normalizeApplicationStatus(app.status) === statusFilter);
+    return rankedApplicants.filter(app => canonicalStatus(app.status) === statusFilter);
   }, [rankedApplicants, statusFilter]);
 
   // Counts per status for the funnel/filter segments (from the full list, so
   // the numbers don't move when a filter is applied).
   const funnelCounts = useMemo(() => {
-    const c = { all: rankedApplicants.length, pending: 0, shortlisted: 0, hired: 0, rejected: 0 };
+    const c = { all: rankedApplicants.length, pending: 0, under_review: 0, shortlisted: 0, interview_scheduled: 0, interviewed: 0, hired: 0, rejected: 0 };
     rankedApplicants.forEach((a) => {
-      const s = normalizeApplicationStatus(a.status);
+      const s = canonicalStatus(a.status);
       if (c[s] !== undefined) c[s] += 1;
     });
     return c;
@@ -1195,6 +1357,8 @@ export default function EmployerDashboard() {
     { id: "details", label: "Job Details", icon: <FaClipboardList /> },
     { id: "logistics", label: "Logistics", icon: <FaCoins /> },
     { id: "requirements", label: "Requirements", icon: <FaListUl /> },
+    // Only an existing job has weights to edit; the section saves through its own endpoint.
+    ...(editingJob?._id ? [{ id: "weights", label: "Matching weights", icon: <FaSlidersH /> }] : []),
   ];
 
   // Two-tier overview: the numbers that drive action are hero tiles; the rest
@@ -1250,10 +1414,7 @@ export default function EmployerDashboard() {
 
   const companyName = user?.companyName || user?.name || "";
   const pendingCount = stats.pendingReview || 0;
-  const goToTab = (tab) => {
-    setActiveTab(tab);
-    if (tab === "applicants") setMobileApplicantsDrilledIn(false);
-  };
+  const goToTab = (tab) => setActiveTab(tab);
   // Tier rows for the "Matching at a glance" guide, read from the shared
   // threshold table so the guide can never drift from the real scoring.
   const matchGuideTiers = MATCH_TIER_THRESHOLDS.map((row, index) => ({
@@ -1305,6 +1466,15 @@ export default function EmployerDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {endEmploymentFor && (
+        <EndEmploymentDialog
+          title="End employment"
+          intro={`Mark ${endEmploymentFor.applicant?.name || "this applicant"}'s employment as ended. The job slot is free again and they can apply to other jobs. The application stays on record as hired.`}
+          onConfirm={confirmEndEmployment}
+          onClose={() => setEndEmploymentFor(null)}
+        />
       )}
 
       {/* Delete Confirmation Modal */}
@@ -1392,10 +1562,7 @@ export default function EmployerDashboard() {
             type="button"
             role="tab"
             className={`employer-tab ds-tab ${activeTab === tab ? "active is-active" : ""}`}
-            onClick={() => {
-              setActiveTab(tab);
-              if (tab === "applicants") setMobileApplicantsDrilledIn(false);
-            }}
+            onClick={() => setActiveTab(tab)}
             aria-selected={activeTab === tab}
           >
             {tabMeta[tab].label}
@@ -1407,7 +1574,7 @@ export default function EmployerDashboard() {
       <section className={`employer-shell ${isBareTab ? "ed-shell--bare" : ""}`}>
         {error && <div className="error-message ds-alert ds-alert--error" role="alert">{error}</div>}
 
-        {loading ? (
+        {loading && activeTab !== "applicants" ? (
           <StateBlock kind="loading" title={t("employerDashboard.loading")} />
         ) : (
           <>
@@ -1444,10 +1611,7 @@ export default function EmployerDashboard() {
                       <button
                         type="button"
                         className="ds-link ed-link-btn"
-                        onClick={() => {
-                          setActiveTab("applicants");
-                          setMobileApplicantsDrilledIn(false);
-                        }}
+                        onClick={() => setActiveTab("applicants")}
                       >
                         {t("employerDashboard.recent.viewAll")}
                       </button>
@@ -1703,7 +1867,19 @@ export default function EmployerDashboard() {
                   );
                 })()}
 
-                {visibleJobs.length > jobsPageSize && (
+                {isMobile && (
+                  <Pagination
+                    variant="card"
+                    idPrefix="employer-jobs"
+                    total={visibleJobs.length}
+                    page={Math.min(jobsPage, jobsTotalPages)}
+                    pageSize={jobsPageSize}
+                    showPageSize={false}
+                    label="job postings"
+                    onPageChange={setJobsPage}
+                  />
+                )}
+                {!isMobile && visibleJobs.length > jobsPageSize && (
                   <div className="pagination-controls employer-pagination-controls" role="navigation" aria-label="Job postings pagination">
                     <div className="pagination-info pagination-summary">
                       Showing {Math.min((jobsPage - 1) * jobsPageSize + 1, visibleJobs.length)}-
@@ -1740,132 +1916,67 @@ export default function EmployerDashboard() {
 
             {/* -------- APPLICANTS TAB -------- */}
             {activeTab === "applicants" && (
+              !selectedJobId ? (
+                <ApplicantsJobGrid
+                  jobs={jobsListPager.pageItems}
+                  pager={jobsListPager.paginationProps}
+                  totalJobs={liveJobs.length}
+                  funnelFor={funnelFor}
+                  statusFor={jobStatusMeta}
+                  loading={loading}
+                  search={applicantJobSearch}
+                  onSearch={setApplicantJobSearch}
+                  sort={applicantJobSort}
+                  onSort={setApplicantJobSort}
+                  onOpen={openApplicantsJob}
+                  onPostJob={openCreateJobModal}
+                />
+              ) : loading ? (
+                <StateBlock kind="loading" title={t("employerDashboard.applicants.loadingJobs")} />
+              ) : !selectedJob ? (
+                <div className="employer-tab-panel">
+                  <StateBlock
+                    kind="empty"
+                    title={t("employerDashboard.applicants.notFoundTitle")}
+                    description={t("employerDashboard.applicants.notFoundBody")}
+                    action={
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn--primary"
+                        onClick={() => navigate(applicantsListPath())}
+                        aria-label={t("employerDashboard.applicants.backToJobsLabel")}
+                      >
+                        {t("employerDashboard.applicants.backToJobs")}
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
               <div className="employer-tab-panel applicants-layout">
-                {/* On mobile this is a two-step flow: the job list and the ranked
-                    table never render together, so only one mounts at a time. */}
-                {(!isMobile || !mobileApplicantsDrilledIn) && (
-                <aside className={`job-list-panel emp-job-rail ${isMobile ? "emp-job-rail--standalone" : railJobs.length > RAIL_CHIP_LIMIT ? "is-picker" : ""}`}>
-                  {!railJobs.length ? (
-                    <StateBlock
-                      kind="empty"
-                      className="ed-rail-empty"
-                      title={t("employerDashboard.applicants.noJobsTitle")}
-                      description={t("employerDashboard.applicants.noJobsBody")}
-                    />
-                  ) : isMobile ? (
-                    <>
-                      {railJobs.map((job) => {
-                        const f = funnelFor(job._id);
-                        return (
-                          <button
-                            type="button"
-                            key={job._id}
-                            className="job-list-item emp-rail-item"
-                            onClick={() => selectJobForApplicants(job._id)}
-                          >
-                            <span className="emp-rail-top">
-                              <strong>{job.title}</strong>
-                              {f.new > 0 && <span className="emp-rail-dot" title={`${f.new} new`}>{f.new}</span>}
-                            </span>
-                            <small className="job-location-text">
-                              <FaMapMarkerAlt />
-                              <span>{formatJobLocation(job.location)}</span>
-                            </small>
-                            <span className="emp-rail-funnel">
-                              {f.total} applicant{f.total === 1 ? "" : "s"}
-                              {f.shortlisted > 0 && <> · {f.shortlisted} shortlisted</>}
-                              {f.hired > 0 && <> · {f.hired} hired</>}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </>
-                  ) : railJobs.length > RAIL_CHIP_LIMIT ? (
-                    <div className="emp-job-picker">
-                      <label className="emp-job-picker-field">
-                        <span className="emp-job-picker-caption">Job</span>
-                        <select
-                          value={selectedJobId || ""}
-                          onChange={(e) => selectJobForApplicants(e.target.value)}
-                          className="emp-select"
-                          aria-label="Select a job to view applicants"
-                        >
-                          {railJobs.map((job) => {
-                            const f = funnelFor(job._id);
-                            return (
-                              <option key={job._id} value={job._id}>
-                                {job.title} — {f.total} applicant{f.total === 1 ? "" : "s"}
-                                {f.new > 0 ? ` · ${f.new} new` : ""}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </label>
-                      <div className="emp-job-picker-nav">
-                        <button type="button" onClick={() => stepSelectedJob(-1)} aria-label="Previous job"><FaChevronLeft aria-hidden="true" /></button>
-                        <button type="button" onClick={() => stepSelectedJob(1)} aria-label="Next job"><FaChevronRight aria-hidden="true" /></button>
-                      </div>
-                      {selectedJob && (() => {
-                        const f = funnelFor(selectedJob._id);
-                        return (
-                          <span className="emp-job-picker-funnel">
-                            {f.new > 0 && <span className="emp-rail-dot">{f.new} new</span>}
-                            <span>{f.total} total</span>
-                            <span>·</span>
-                            <span>{f.shortlisted} shortlisted</span>
-                            <span>·</span>
-                            <span>{f.hired} hired</span>
-                          </span>
-                        );
-                      })()}
-                    </div>
-                  ) : (
-                    <>
-                      <h3>Your Jobs</h3>
-                      {railJobs.map((job) => {
-                        const f = funnelFor(job._id);
-                        return (
-                          <button
-                            type="button"
-                            key={job._id}
-                            className={`job-list-item emp-rail-item ${selectedJobId === job._id ? "active" : ""}`}
-                            onClick={() => selectJobForApplicants(job._id)}
-                          >
-                            <span className="emp-rail-top">
-                              <strong>{job.title}</strong>
-                              {f.new > 0 && <span className="emp-rail-dot" title={`${f.new} new`}>{f.new}</span>}
-                            </span>
-                            <small className="job-location-text">
-                              <FaMapMarkerAlt />
-                              <span>{formatJobLocation(job.location)}</span>
-                            </small>
-                            <span className="emp-rail-funnel">
-                              {f.total} applicant{f.total === 1 ? "" : "s"}
-                              {f.shortlisted > 0 && <> · {f.shortlisted} shortlisted</>}
-                              {f.hired > 0 && <> · {f.hired} hired</>}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </>
-                  )}
-                </aside>
-                )}
+                <ApplicantsJobHeader
+                  job={selectedJob}
+                  funnel={funnelFor(selectedJob._id)}
+                  status={jobStatusMeta(selectedJob, funnelFor(selectedJob._id))}
+                  onBack={() => navigate(applicantsListPath())}
+                  onStep={stepSelectedJob}
+                  canStep={railJobs.length > 1 && railJobs.some((j) => j._id === selectedJobId)}
+                  statusFilter={statusFilter}
+                  onStatusFilter={setStatusFilter}
+                  filterOptions={[
+                    { key: "all", label: "All" },
+                    { key: "pending", label: "Pending" },
+                    { key: "under_review", label: "Under review" },
+                    { key: "shortlisted", label: "Shortlisted" },
+                    { key: "interview_scheduled", label: "Interview scheduled" },
+                    { key: "interviewed", label: "Interviewed" },
+                    { key: "hired", label: "Hired" },
+                    { key: "rejected", label: "Rejected" },
+                  ].map((option) => ({ ...option, count: funnelCounts[option.key] ?? 0 }))}
+                />
 
-                {(!isMobile || mobileApplicantsDrilledIn) && (
                 <section className="applicants-panel">
-                  {isMobile && (
-                    <button
-                      type="button"
-                      className="emp-mobile-back"
-                      onClick={() => setMobileApplicantsDrilledIn(false)}
-                    >
-                      <FaChevronLeft /> Back to jobs
-                    </button>
-                  )}
                   <div className="emp-appbar">
                     <div className="emp-appbar-title">
-                      <h2>{selectedJob ? selectedJob.title : "Applicants"}</h2>
                       {selectedJob && (
                         <span className="emp-appbar-sub">
                           {filteredAndSortedApplicants.length} of {rankedApplicants.length} shown
@@ -1878,30 +1989,6 @@ export default function EmployerDashboard() {
                         </span>
                       )}
                     </div>
-
-                    {selectedJob && (
-                      <div className="emp-funnel" role="tablist" aria-label="Filter by status" onFocus={(e) => e.target.scrollIntoView?.({ block: "nearest", inline: "nearest" })}>
-                        {[
-                          { key: "all", label: "All" },
-                          { key: "pending", label: "Pending" },
-                          { key: "shortlisted", label: "Shortlisted" },
-                          { key: "hired", label: "Hired" },
-                          { key: "rejected", label: "Rejected" },
-                        ].map((seg) => (
-                          <button
-                            key={seg.key}
-                            type="button"
-                            role="tab"
-                            aria-selected={statusFilter === seg.key}
-                            className={`emp-funnel-seg ds-chip seg-${seg.key} ${statusFilter === seg.key ? "active is-active" : ""}`}
-                            onClick={() => setStatusFilter(seg.key)}
-                          >
-                            <span className="emp-funnel-count">{funnelCounts[seg.key] ?? 0}</span>
-                            <span className="emp-funnel-label">{seg.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
 
                     {selectedJob && (
                       <label className="emp-sort">
@@ -1929,6 +2016,10 @@ export default function EmployerDashboard() {
                       </label>
                     )}
                   </div>
+
+                  {hireBlocked && (
+                    <p className="emp-filled-note" role="status">{t("employerDashboard.applicants.slotsFilledNote")}</p>
+                  )}
 
                   {selectedJobId && selectedApplicants.length > 0 && (
                     <div className="bulk-actions-bar">
@@ -1980,6 +2071,8 @@ export default function EmployerDashboard() {
                     />
                   ) : (
                     <RankedApplicantsTable
+                      hireBlocked={hireBlocked}
+                      onEndEmployment={handleEndEmployment}
                       applicants={paginatedApplicants}
                       onViewApplicant={openApplicantDrawer}
                       onMessageApplicant={handleMessageApplicant}
@@ -2011,7 +2104,18 @@ export default function EmployerDashboard() {
                     />
                   )}
 
-                  {selectedJobId && filteredAndSortedApplicants.length > 0 ? (
+                  {selectedJobId && isMobile ? (
+                    <Pagination
+                      variant="card"
+                      idPrefix="employer-applicants"
+                      total={filteredAndSortedApplicants.length}
+                      page={applicantsPage}
+                      pageSize={APPLICANTS_PAGE_SIZE}
+                      showPageSize={false}
+                      label="applicants"
+                      onPageChange={setApplicantsPage}
+                    />
+                  ) : selectedJobId && filteredAndSortedApplicants.length > 0 ? (
                     <nav className="emp-pager" aria-label="Applicants pagination">
                       <button
                         type="button"
@@ -2060,9 +2164,7 @@ export default function EmployerDashboard() {
                     </nav>
                   ) : null}
                 </section>
-                )}
 
-                {(!isMobile || mobileApplicantsDrilledIn) && (
                   <aside
                     className={`ed-guide ${matchGuideOpen ? "is-open" : ""}`}
                     aria-labelledby="ed-guide-title"
@@ -2108,8 +2210,8 @@ export default function EmployerDashboard() {
                       </button>
                     </div>
                   </aside>
-                )}
               </div>
+              )
             )}
 
             {/* -------- MATCHING PREFERENCES TAB (§C.1) -------- */}
@@ -2203,7 +2305,7 @@ export default function EmployerDashboard() {
       </section>
 
       {rejectDialog && (
-        <div className="modal-overlay" onClick={() => setRejectDialog(null)}>
+        <div className="modal-overlay" onClick={closeRejectDialog}>
           <div className="verification-modal" onClick={(event) => event.stopPropagation()}>
             <h3>{rejectDialog.kind === "no-show" ? "Confirm No-Show" : "Confirm Rejection"}</h3>
             <p>
@@ -2213,6 +2315,27 @@ export default function EmployerDashboard() {
                   ? `Mark ${rejectDialog.applicantName} as a no-show? Their application will be rejected and they'll be notified that they missed the scheduled interview.`
                   : `Are you sure you want to reject ${rejectDialog.applicantName}? This action will notify the applicant and update their status to rejected.`}
             </p>
+            {rejectDialog.kind !== "no-show" && (
+              <div className="reject-reason-field">
+                <label htmlFor="rejectReason">Reason for rejecting (optional, the applicant is notified)</label>
+                <select id="rejectReason" value={rejectReason} onChange={(event) => setRejectReason(event.target.value)}>
+                  <option value="">No reason given</option>
+                  {REJECTION_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>{reason}</option>
+                  ))}
+                </select>
+                {rejectReason === OTHER_REASON && (
+                  <input
+                    type="text"
+                    value={rejectReasonOther}
+                    maxLength={REASON_OTHER_MAX}
+                    placeholder="Describe the reason"
+                    aria-label="Describe the reason for rejecting"
+                    onChange={(event) => setRejectReasonOther(event.target.value)}
+                  />
+                )}
+              </div>
+            )}
             <div className="verification-modal-actions">
               <button
                 className="green-btn"
@@ -2221,7 +2344,7 @@ export default function EmployerDashboard() {
               >
                 {rejectDialog.kind === "no-show" ? "Confirm No-Show" : "Confirm Reject"}
               </button>
-              <button className="outline-btn" onClick={() => setRejectDialog(null)}>
+              <button className="outline-btn" onClick={closeRejectDialog}>
                 Cancel
               </button>
             </div>
@@ -2245,194 +2368,19 @@ export default function EmployerDashboard() {
 
       {/* ===== APPLICANT DETAIL - CENTER MODAL ===== */}
       {selectedApplication && (
-        <div className="modal-overlay" onClick={() => setSelectedApplication(null)}>
-          <div className="applicant-detail-modal" onClick={(event) => event.stopPropagation()}>
-            <header className="applicant-modal-header">
-              <div className="applicant-modal-avatar">
-                {getInitials(selectedApplication.applicant?.name)}
-              </div>
-              <div className="applicant-modal-title">
-                <h3>{selectedApplication.applicant?.name || "N/A"}</h3>
-                <p>{selectedApplication.vacancy?.title || "Applied Position"}</p>
-              </div>
-              <button
-                type="button"
-                className="applicant-modal-close"
-                onClick={() => setSelectedApplication(null)}
-                aria-label="Close details"
-              >
-                ×
-              </button>
-            </header>
-
-            <div className="applicant-modal-body">
-              {/* Left Column */}
-              <div className="applicant-info-section">
-                <h4>Applicant Info</h4>
-                <div className="applicant-info-row">
-                  <span className="applicant-info-label">Full Name</span>
-                  <span className="applicant-info-value">
-                    {selectedApplication.applicant?.name || "N/A"}
-                  </span>
-                </div>
-                <div className="applicant-info-row">
-                  <span className="applicant-info-label">Email</span>
-                  <span className="applicant-info-value">
-                    {selectedApplication.applicant?.email || "N/A"}
-                  </span>
-                </div>
-                <div className="applicant-info-row">
-                  <span className="applicant-info-label">Phone</span>
-                  <span className="applicant-info-value">
-                    {formatPhoneDisplay(selectedApplication.applicant?.phone) || "N/A"}
-                  </span>
-                </div>
-                <div className="applicant-info-row">
-                  <span className="applicant-info-label">Address</span>
-                  <span className="applicant-info-value">
-                    {selectedApplication.applicant?.address || "N/A"}
-                  </span>
-                </div>
-                <div className="applicant-info-row">
-                  <span className="applicant-info-label">Applied On</span>
-                  <span className="applicant-info-value">
-                    {formatDate(selectedApplication.createdAt || selectedApplication.appliedAt)}
-                  </span>
-                </div>
-
-                <h4 style={{ marginTop: 12 }}>Skills</h4>
-                <div className="applicant-skills-section">
-                  {selectedApplication.applicant?.skills?.length ? (
-                    selectedApplication.applicant.skills.map((skill) => (
-                      <span key={skill}>{skill}</span>
-                    ))
-                  ) : (
-                    <span className="skill-empty">No skills listed</span>
-                  )}
-                </div>
-
-                {selectedApplication.checklistMatch && (
-                  <>
-                    <h4 style={{ marginTop: 12 }}>Must-haves</h4>
-                    {selectedApplication.checklistMatch.disqualified === "age" ? (
-                      <p className="applicant-musthaves-note is-dq">Outside this job's age requirement</p>
-                    ) : (
-                      <>
-                        {selectedApplication.checklistMatch.totalMustHaves > 0 && (
-                          <p className="applicant-musthaves-note">
-                            Meets {selectedApplication.checklistMatch.metMustHaves} of{" "}
-                            {selectedApplication.checklistMatch.totalMustHaves} required qualifications
-                          </p>
-                        )}
-                        {selectedApplication.checklistMatch.missingRequired?.length > 0 && (
-                          <div className="applicant-skills-section">
-                            {selectedApplication.checklistMatch.missingRequired.map((q) => (
-                              <span key={`${q.type}-${q.value}`} className="is-missing">{q.value}</span>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
-
-                {selectedApplication.matchBreakdown && (
-                  <>
-                    <h4 style={{ marginTop: 12 }}>Match breakdown</h4>
-                    <MatchBreakdownPanel
-                      breakdown={selectedApplication.matchBreakdown}
-                      disqualified={selectedApplication.disqualified}
-                      audience="employer"
-                    />
-                  </>
-                )}
-
-                {selectedApplication.resume && (
-                  <div className="applicant-resume-actions">
-                    <button
-                      type="button"
-                      className="applicant-resume-link"
-                      onClick={() => setResumeToView(selectedApplication.resume)}
-                    >
-                      <span>👁</span>
-                      <span>View Resume</span>
-                    </button>
-                    <SecureFileLink className="applicant-resume-link" value={selectedApplication.resume}>
-                      <span>↓</span>
-                      <span>Download Resume</span>
-                    </SecureFileLink>
-                  </div>
-                )}
-
-                {(selectedApplication.coverLetter || selectedApplication.coverLetterFile) && (
-                  <>
-                    <h4 style={{ marginTop: 12 }}>Cover Letter</h4>
-                    {selectedApplication.coverLetter ? (
-                      <p className="applicant-cover-letter-text">{selectedApplication.coverLetter}</p>
-                    ) : (
-                      <div className="applicant-resume-actions">
-                        <SecureFileLink className="applicant-resume-link" value={selectedApplication.coverLetterFile}>
-                          <span>👁</span>
-                          <span>View Cover Letter</span>
-                        </SecureFileLink>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* Right Column */}
-              <div className="applicant-info-section">
-                <h4>Application Status</h4>
-                <div className="applicant-modal-field">
-                  <label>Current Status</label>
-                  <select
-                    className={`status-${drawerStatus}`}
-                    value={drawerStatus}
-                    onChange={(event) => setDrawerStatus(event.target.value)}
-                    disabled={isSavingApplication}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="under_review">Under Review</option>
-                    <option value="shortlisted">Shortlisted</option>
-                    <option value="approved">Approved</option>
-                    <option value="hired">Hired</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </div>
-                <div className="applicant-modal-field">
-                  <label>Note to Applicant</label>
-                  <textarea
-                    rows="5"
-                    value={drawerNote}
-                    onChange={(event) => setDrawerNote(event.target.value)}
-                    placeholder="Add a quick status note or feedback…"
-                    disabled={isSavingApplication}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <footer className="applicant-modal-footer">
-              <button
-                type="button"
-                className="btn-cancel"
-                onClick={() => setSelectedApplication(null)}
-                disabled={isSavingApplication}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-save"
-                onClick={handleSaveApplicationStatus}
-                disabled={isSavingApplication}
-              >
-                {isSavingApplication ? "Saving..." : "Save & Notify"}
-              </button>
-            </footer>
-          </div>
-        </div>
+        <ApplicantDetailModal
+          application={selectedApplication}
+          status={drawerStatus}
+          onStatusChange={setDrawerStatus}
+          note={drawerNote}
+          onNoteChange={setDrawerNote}
+          saving={isSavingApplication}
+          hireBlocked={hireBlocked}
+          onSave={handleSaveApplicationStatus}
+          onClose={() => setSelectedApplication(null)}
+          onViewResume={setResumeToView}
+          onScheduleInterview={(application) => { setSelectedApplication(null); handleOpenScheduleInterview(application); }}
+        />
       )}
 
       {resumeToView && (
@@ -2709,6 +2657,27 @@ export default function EmployerDashboard() {
                     </div>
                   </section>
                 </form>
+
+                {/* Outside the form: the weights are saved at once, through their own endpoint. */}
+                {editingJob?._id && (
+                  <section id="modal-section-weights" className="job-form-section">
+                    <div className="job-form-section-header">
+                      <div className="job-form-section-icon"><FaSlidersH /></div>
+                      <div>
+                        <h3>Matching weights</h3>
+                        <p>How much each factor counts toward an applicant's match percentage for this job</p>
+                      </div>
+                    </div>
+                    <div className="form-section form-field-full">
+                      <JobMatchWeightsSection
+                        key={editingJob._id}
+                        jobId={editingJob._id}
+                        disabled={isSavingJob}
+                        onNotice={setSuccessToast}
+                      />
+                    </div>
+                  </section>
+                )}
               </main>
             </div>
 

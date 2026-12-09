@@ -155,7 +155,7 @@ Table users {
   skills json [note: 'string array']
   preferred_industries json [note: 'string array']
   work_experience varchar
-  educational_attainment varchar
+  educational_attainment varchar [note: 'No formal education, Elementary Level, Elementary Graduate, High School Level, High School Graduate, Senior High School Graduate, Vocational / TESDA, College Level, College Undergraduate, College Graduate, Post Graduate, Master\'s Degree, Doctorate (Rev 3 levels added; older values remain valid)']
   availability_status varchar
   company_name varchar
   industry varchar
@@ -199,7 +199,7 @@ Table jobseeker_profiles {
   mobile_secondary varchar
   present_address json
   permanent_address json
-  disability json [note: 'string array']
+  disability json [note: 'string array; Others is allowed again (NSRP Form 1 Rev 3), with the typed text in disabilityOther']
   is_4ps_beneficiary boolean [default: false]
   is_ofw boolean [default: false]
   is_repatriated boolean [default: false]
@@ -207,20 +207,37 @@ Table jobseeker_profiles {
   employment_status varchar
   employment_type varchar
   unemployment_reason varchar
+  actively_looking_for_work boolean [note: 'null = not answered']
+  looking_duration varchar
+  willing_to_work_immediately boolean [note: 'null = not answered']
+  available_when varchar
+  currently_in_school boolean [note: 'null = not answered']
+  awards_honors varchar
+  currently_in_training boolean [note: 'null = not answered']
+  language_certifications json [note: 'object {tests: string array (IELTS, TOEFL, ... or Others), othersLabel, validityDate}']
+  dialects json [note: 'string array']
+  dialect_other varchar
+  twenty_first_century_skills json [note: 'string array; none or exactly five']
+  technical_skills_informal json [note: 'string array, skills without formal training']
+  technical_skills_other varchar
+  nsrp_consent_at timestamp [note: 'set by the server when the jobseeker ticks the certification']
+  nsrp_consent_version varchar [note: 'form version at the time of consent, e.g. NSRP Form 1 Rev 3']
+  peso_assessment json [note: 'staff only: object {eligibleFor: string array (SPES, GIP, TUPAD, JobStart, Others), othersLabel, assessedBy, assessedAt}']
   skills json [note: 'string array']
   preferred_industries json [note: 'string array, max 10']
   preferred_job_types json [note: 'string array']
   preferred_work_nature json [note: 'string array']
-  preferred_occupations json [note: 'string array, max 4']
+  preferred_occupations json [note: 'string array, max 4; derived from job_preferences when those are saved']
+  job_preferences json [note: 'array of {occupation, industry}, max 3']
   expected_salary_min float
   expected_salary_max float
   school_attended varchar
   course varchar
   year_graduated varchar
   language_proficiency json
-  work_history json [note: 'array of {companyName, position, dateFrom, dateTo, status}']
-  vocational_trainings json
-  eligibilities json
+  work_history json [note: 'array of {companyName, address, position, dateFrom, dateTo, status, industry, responsibilities, relevantSkills}']
+  vocational_trainings json [note: 'array of {course, institution, institutionOther, durationFrom, durationTo, certificate, completed}; completed is null when not answered']
+  eligibilities json [note: 'array of {name, rating, examDate, licenseNumber, expiryDate}']
   professional_licenses json
   created_at timestamp [default: `now()`]
   updated_at timestamp

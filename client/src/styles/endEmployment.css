@@ -1,0 +1,23 @@
+/* The "End employment" dialog (EndEmploymentDialog.jsx). */
+.end-employment { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 0; }
+.end-employment__intro { margin: 0; color: var(--ds-muted, #5a6c65); font-size: 14px; line-height: 1.5; }
+.end-employment__field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ds-text, #10271f); }
+.end-employment__field select,
+.end-employment__field input,
+.end-employment__field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-border-strong, #cfdcd2);
+  border-radius: 10px;
+  background: var(--ds-surface, #fff);
+  color: var(--ds-text, #10271f);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  box-sizing: border-box;
+}
+.end-employment__field textarea { resize: vertical; }
+.end-employment__error { margin: 0; color: var(--ds-danger, #b42318); font-size: 14px; font-weight: 600; }
+.end-employment__actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.end-employment__confirm { background: var(--ds-danger, #b42318); border-color: var(--ds-danger, #b42318); }

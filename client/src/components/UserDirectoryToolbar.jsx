@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { alphabetize } from "../utils/alphabetize";
 import { Download, SlidersHorizontal } from "lucide-react";
 import {
   CHIPS_BY_TAB,
@@ -75,7 +76,7 @@ export default function UserDirectoryToolbar({
             <label htmlFor="um-status">{t("superadmin.users.filters.status")}</label>
             <select id="um-status" value={state.status} onChange={(event) => updateState({ status: event.target.value })}>
               <option value="">{t("superadmin.users.filters.statusAll")}</option>
-              {STATUS_OPTIONS.map((key) => (
+              {alphabetize(STATUS_OPTIONS, (key) => t(`superadmin.users.status.${key}`)).map((key) => (
                 <option key={key} value={key}>{t(`superadmin.users.status.${key}`)}</option>
               ))}
             </select>
@@ -86,9 +87,13 @@ export default function UserDirectoryToolbar({
               <label htmlFor="um-verification">{t("superadmin.users.filters.verification")}</label>
               <select id="um-verification" value={state.verification} onChange={(event) => updateState({ verification: event.target.value })}>
                 <option value="">{t("superadmin.users.filters.verificationAll")}</option>
-                <option value={VERIFICATION_PENDING_REVIEW}>{t("superadmin.users.filters.verificationOptions.pendingReview")}</option>
-                {VERIFICATION_OPTIONS.map((key) => (
-                  <option key={key} value={key}>{t(`superadmin.users.filters.verificationOptions.${key}`)}</option>
+                {alphabetize(
+                  [VERIFICATION_PENDING_REVIEW, ...VERIFICATION_OPTIONS],
+                  (key) => t(`superadmin.users.filters.verificationOptions.${key === VERIFICATION_PENDING_REVIEW ? "pendingReview" : key}`)
+                ).map((key) => (
+                  <option key={key} value={key}>
+                    {t(`superadmin.users.filters.verificationOptions.${key === VERIFICATION_PENDING_REVIEW ? "pendingReview" : key}`)}
+                  </option>
                 ))}
               </select>
             </div>

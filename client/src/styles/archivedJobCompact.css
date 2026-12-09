@@ -1,0 +1,86 @@
+/* Phone card for one archived posting (ArchivedJobCardCompact.jsx) and its report sheet (ArchivedReportSheet.jsx). */
+.arc {
+  position: relative; /* the title button stretches over the whole card */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 12px;
+  background: var(--ds-surface, #fff);
+  border: 1px solid var(--ds-border, #dfe8e3);
+  border-radius: 14px;
+  list-style: none;
+}
+.arc + .arc { margin-top: 8px; }
+.arc__main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.arc__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.arc__title { margin: 0; min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.arc__open {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text, #10271f);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.arc__open::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.arc__open:focus-visible { outline: none; }
+.arc__open:focus-visible::after { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+.arc__top .ed-arch-chip { flex: none; white-space: nowrap; font-size: 11.5px; }
+.arc__where, .arc__stats { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc__where { font-size: 13px; color: var(--ds-muted, #5a6c65); }
+.arc__stats { font-size: 12.5px; color: var(--ds-muted, #5a6c65); font-variant-numeric: tabular-nums; }
+.arc__chev { font-size: 22px; line-height: 1; color: var(--ds-muted, #5a6c65); }
+
+/* The report sheet */
+.arc-sheet__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-sheet__body { display: flex; flex-direction: column; gap: 20px; padding: 16px 20px 20px; }
+.arc-sheet__label { margin: 0 0 8px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ds-muted, #5a6c65); }
+.arc-sheet__rows { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.arc-sheet__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.arc-sheet__rows dt { color: var(--ds-muted, #5a6c65); font-size: 14px; }
+.arc-sheet__rows dd { margin: 0; font-size: 14px; font-weight: 700; text-align: right; }
+.arc-sheet__note { margin: 8px 0 0; font-size: 13px; color: var(--ds-muted, #5a6c65); overflow-wrap: anywhere; }
+.arc-sheet__muted { margin: 0; font-size: 14px; color: var(--ds-muted, #5a6c65); }
+
+/* Four equal tiles in one row; 2 x 2 on the narrowest screens. */
+.arc-sheet__funnel { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.arc-sheet__funnel li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid var(--ds-border, #dfe8e3); border-radius: 12px; background: var(--ds-mint, #f3f8f4); text-align: center; min-width: 0; }
+.arc-sheet__funnel strong { font-size: 20px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.arc-sheet__funnel span { font-size: 11.5px; color: var(--ds-text, #10271f); }
+.arc-sheet__funnel small { font-size: 11px; color: var(--ds-muted, #5a6c65); white-space: nowrap; }
+@media (max-width: 339.98px) {
+  .arc-sheet__funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.arc-sheet__hired { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.arc-sheet__hired a, .arc-sheet__hired .is-static { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ds-text, #10271f); text-decoration: none; font-weight: 600; }
+.arc-sheet__action { width: 100%; min-height: 48px; }
+
+/* Phones: the status filter is a dropdown (the pills stay on wide screens), and "Sort by" sits on one line. */
+@media (max-width: 767.98px) {
+  .ed-page .ed-arch2__filter { display: block; width: 100%; }
+  .ed-page .ed-arch2__filter select {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--ds-border-strong, #cfdcd2);
+    border-radius: 12px;
+    background: var(--ds-surface, #fff);
+    color: var(--ds-text, #10271f);
+    font: inherit;
+    font-size: 16px; /* no zoom-on-focus on iOS */
+    font-weight: 600;
+  }
+  .ed-page .ed-arch2__filter select:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+  .ed-page .ed-arch2__sort { display: flex; flex-wrap: nowrap; width: 100%; }
+  .ed-page .ed-arch2__sort select { flex: 1 1 auto; min-width: 0; }
+}

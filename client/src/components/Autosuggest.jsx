@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_MAX_SUGGESTIONS, canonicalOption, collapseSpaces, matchSuggestions } from "../utils/suggestMatch";
 
@@ -27,7 +28,10 @@ export default function Autosuggest({
   maxLength,
   maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
   enhanced = false,
+  showOnFocus = false,
   label,
+  invalid = false,
+  describedBy,
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -47,12 +51,23 @@ export default function Autosuggest({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const suggestions = useMemo(() => {
-    if (enhanced) return matchSuggestions(currentValue, options, maxSuggestions);
-    const q = currentValue.trim().toLowerCase();
+  // With `showOnFocus`, an empty field lists the options (scrollable) so the user can
+  // pick one without typing.
+  const listFor = (query) => {
+    if (showOnFocus && !query.trim()) {
+      return alphabetize(Array.isArray(options) ? options.filter(Boolean) : []);
+    }
+    if (enhanced) return matchSuggestions(query, options, maxSuggestions);
+    const q = query.trim().toLowerCase();
     if (!q) return [];
-    return options.filter((opt) => opt.toLowerCase().includes(q)).slice(0, maxSuggestions);
-  }, [enhanced, currentValue, options, maxSuggestions]);
+    return alphabetize(options.filter((opt) => opt.toLowerCase().includes(q))).slice(0, maxSuggestions);
+  };
+
+  const suggestions = useMemo(
+    () => listFor(currentValue),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enhanced, showOnFocus, currentValue, options, maxSuggestions],
+  );
 
   // Decide, when the list is about to open, whether it fits below the field inside its
   // scroll area (or the window); if not, open it upward, and cap its height to the room.
@@ -90,14 +105,16 @@ export default function Autosuggest({
     onChange(next);
     setOpen(true);
     setHighlighted(-1);
-    if (enhanced) measurePlacement(matchSuggestions(next, options, maxSuggestions).length);
+    if (enhanced) measurePlacement(listFor(next).length);
   };
 
-  const handleFocus = () => {
-    if (!currentValue.trim()) return;
+  const openList = () => {
+    if (!showOnFocus && !currentValue.trim()) return;
     setOpen(true);
     if (enhanced) measurePlacement(suggestions.length);
   };
+
+  const handleFocus = openList;
 
   const handleBlur = (e) => {
     if (enhanced) {
@@ -114,6 +131,11 @@ export default function Autosuggest({
   const handleKeyDown = (e) => {
     if (e.key === "Escape") {
       setOpen(false);
+      return;
+    }
+    if (showOnFocus && !open && e.key === "ArrowDown") {
+      e.preventDefault();
+      openList();
       return;
     }
     if (!open || suggestions.length === 0) return;
@@ -152,6 +174,7 @@ export default function Autosuggest({
         maxLength={maxLength}
         onChange={handleChange}
         onFocus={handleFocus}
+        onClick={showOnFocus && !open ? openList : undefined}
         onKeyDown={handleKeyDown}
         onBlur={handleBlur}
         disabled={disabled}
@@ -159,6 +182,8 @@ export default function Autosuggest({
         role="combobox"
         aria-expanded={showList}
         aria-autocomplete="list"
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={describedBy}
         aria-controls={enhanced && showList ? listId : undefined}
         aria-activedescendant={enhanced && showList && highlighted >= 0 ? optionId(highlighted) : undefined}
       />

@@ -34,7 +34,7 @@ const STATUS_ACTIONS = [
 ];
 
 const REJECTED_STATUSES = ["rejected", "Rejected"];
-const SHORTLISTED_STATUSES = ["shortlisted"];
+const SHORTLISTED_STATUSES = ["shortlisted", "interview_scheduled", "interviewed"];
 
 const countFor = (rows, statuses) =>
   rows.filter((row) => statuses.includes(row._id)).reduce((sum, row) => sum + row.count, 0);

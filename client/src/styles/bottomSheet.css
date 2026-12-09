@@ -1,0 +1,83 @@
+/* The shared modal bottom sheet (BottomSheet.jsx): the mobile Filters, the archived-posting report and the
+   skills picker all use it. */
+.bs {
+  position: fixed;
+  inset: 0;
+  z-index: 1340; /* above the page chrome, below the shared modals (1350) opened from a sheet */
+}
+.bs__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: rgba(8, 30, 18, 0.52);
+  animation: bs-fade 200ms ease both;
+}
+.bs__sheet {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+  max-height: 92dvh;
+  background: var(--ds-surface, #fff);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 30px rgba(8, 30, 18, 0.18);
+  color: var(--ds-text, #10271f);
+  animation: bs-up 220ms var(--ds-motion-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+@keyframes bs-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bs-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Header: handle and title row. It does not scroll. */
+.bs__header { flex: none; }
+.bs__handle { display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 999px; background: var(--ds-border, #d5e0d8); }
+.bs__titlebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 20px; }
+.bs__titles { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.bs__title { margin: 0; max-width: 100%; font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--ds-text, #10271f); overflow-wrap: anywhere; }
+.bs__title:focus { outline: none; }
+.bs__close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ds-text, #10271f);
+  cursor: pointer;
+}
+.bs__close:hover { background: var(--ds-mint, #e9f4ed); }
+.bs__close:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+
+/* Body: the only part that scrolls. */
+.bs__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  border-top: 1px solid #edf2ee;
+}
+.bs__body::-webkit-scrollbar { display: none; }
+
+/* Footer: sticky, with the safe area under it. */
+.bs__footer {
+  flex: none;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #edf2ee;
+  background: var(--ds-surface, #fff);
+}
+
+/* The post-job form's docked Cancel / Post bar (and anything else docked) steps aside while a sheet is open. */
+@media (max-width: 767.98px) {
+  body.has-modal-open .pj-sticky-actions { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs__backdrop, .bs__sheet { animation: none; }
+}

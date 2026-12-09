@@ -1,0 +1,38 @@
+/* Matching weights inside the employer's "Edit Job Posting" modal. */
+.jmw { display: flex; flex-direction: column; gap: var(--ds-space-3); min-width: 0; }
+
+.jmw-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-height: var(--ds-tap);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-text);
+  cursor: pointer;
+}
+
+.jmw-toggle input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--ds-green); cursor: pointer; }
+.jmw-toggle input:disabled { cursor: not-allowed; }
+
+.jmw-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  margin: 0;
+  color: var(--ds-muted);
+  font-size: var(--ds-text-sm);
+  line-height: 1.5;
+}
+
+.jmw-hint svg { flex-shrink: 0; margin-top: 3px; }
+
+.jmw-error {
+  margin: 0;
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}

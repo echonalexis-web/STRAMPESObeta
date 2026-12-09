@@ -10,6 +10,8 @@ const {
   scheduleInterview,
   bulkScheduleInterview,
   markInterviewNoShow,
+  endEmployment,
+  markUnderReview,
   bulkUpdateApplicationStatuses,
   getEmployerStats,
   getEmployerProfileStats,
@@ -132,6 +134,18 @@ router.put("/applications/bulk-interview",
   sanitizeRequestBody,
   detectMaliciousPayload,
   bulkScheduleInterview
+);
+router.put("/applications/:applicationId/under-review",
+  isVerifiedEmployer,
+  validateMongoId("applicationId"),
+  markUnderReview
+);
+router.put("/applications/:applicationId/end-employment",
+  isVerifiedEmployer,
+  validateMongoId("applicationId"),
+  sanitizeRequestBody,
+  detectMaliciousPayload,
+  endEmployment
 );
 router.put("/applications/:applicationId/no-show",
   isVerifiedEmployer,

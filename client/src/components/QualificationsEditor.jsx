@@ -1,23 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { useTranslation } from "react-i18next";
-import {
-  FaCheck,
-  FaExclamationTriangle,
-  FaListUl,
-  FaMagic,
-  FaPlus,
-  FaRegSave,
-  FaSearch,
-  FaTimes,
-} from "react-icons/fa";
+import { FaChevronDown, FaExclamationTriangle, FaMagic, FaPlus, FaRegSave, FaTimes } from "react-icons/fa";
 import "../styles/qualifications-editor.css";
-import { MODAL_TAG_GROUPS } from "../data/jobRequirements";
+import QualificationPicker from "./QualificationPicker";
+import SkillPickerSheet from "./SkillPickerSheet";
+import useMediaQuery from "../hooks/useMediaQuery";
+import InfoPopover from "./InfoPopover";
+import { catalogItemsFor } from "../utils/skillCatalog";
 import {
   MAX_SKILL_QUALIFICATIONS,
   STATIC_TEMPLATES,
   countSkillQualifications,
   foldType,
   isSkillType,
+  normalizeQualification,
   normalizeQualifications,
   suggestTemplateForTitle,
 } from "../utils/qualifications";
@@ -26,21 +23,18 @@ import {
   canChooseRequired,
   countsByStep,
   groupActiveItems,
-  isStepReachable,
   newItemShape,
   requiredDocumentCount,
-  stepStatus,
   withPersonalSkillsPreferred,
 } from "../utils/qualificationSteps";
 
-// Which palette groups each step shows. Personal skills shows Soft Skills and
-// Trades & Service together, with the two as an in-step filter ("All" by default).
-const STEP_GROUPS = { skills: ["soft", "trades"], tesda: ["tesda"], clearances: ["clearances"] };
-const groupsOfStep = (stepId) => MODAL_TAG_GROUPS.filter((g) => STEP_GROUPS[stepId].includes(g.id));
-const PALETTE_PAGE_SIZE = 12;
-const STEP_GROUP_FOR_ITEM = { tesda: "tesda", clearances: "clearance" };
+const GROUP_FOR_ITEM = { tesda: "tesda", clearances: "clearance" };
 
-// How many Required items before the strictness meter warns that the bar
+// The list each section's picker searches, read from the shared skills catalog (the same one the jobseeker
+// Skills step uses). A skill shows its group as a small hint.
+const SECTION_ITEMS = Object.fromEntries(STEP_IDS.map((id) => [id, catalogItemsFor(id)]));
+
+// How many Required items before the strictness label warns that the bar
 // may be too high for most candidates to clear.
 const STRICTNESS_WARN_AT = 6;
 const STRICTNESS_BALANCED_AT = 3;
@@ -57,6 +51,12 @@ const strictnessTier = (requiredCount) => {
   return "Broad";
 };
 
+/**
+ * Qualifications for a vacancy. One panel, three sections (Personal skills, TESDA &
+ * Certifications, Government clearances), all visible at once. Each section has a search-and-pick
+ * box; what you choose is listed right under it. Documents are Required or Preferred, personal
+ * skills are always Preferred. The saved shape is unchanged: { type, value, optional, order, group? }.
+ */
 export default function QualificationsEditor({
   value,
   qualifications, // legacy prop name — tolerated so old callers still seed correctly
@@ -84,21 +84,11 @@ export default function QualificationsEditor({
   }, [templates]);
 
   const { t } = useTranslation();
-  const [step, setStep] = useState(0);
-  const [maxReached, setMaxReached] = useState(0);
-  const [skipped, setSkipped] = useState({});
-  const [finished, setFinished] = useState(false);
-  const [filter, setFilter] = useState("all");
-  const [announce, setAnnounce] = useState("");
-  const headingRef = useRef(null);
-  const movedByUser = useRef(false);
-  const [showAllByTab, setShowAllByTab] = useState({});
-  const stepId = STEP_IDS[step];
-  const stepCounts = countsByStep(safeValue);
-  const showRequiredToggle = canChooseRequired(stepId);
-  const [search, setSearch] = useState("");
-  const [newItemOptional, setNewItemOptional] = useState(false);
+  // A section is open when it holds items; the person's own open/close choice wins over that.
+  const [openChoice, setOpenChoice] = useState({});
   const [capNotice, setCapNotice] = useState("");
+  const isPhone = useMediaQuery("(max-width: 767px)");
+  const [skillsSheetOpen, setSkillsSheetOpen] = useState(false);
   const [showTemplateSave, setShowTemplateSave] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -112,14 +102,6 @@ export default function QualificationsEditor({
   const skillCount = countSkillQualifications(safeValue);
   const skillCapReached = skillCount >= MAX_SKILL_QUALIFICATIONS;
 
-  // After a step change the user asked for: tell screen readers and move focus to the heading.
-  useEffect(() => {
-    if (!movedByUser.current) return;
-    movedByUser.current = false;
-    setAnnounce(t("qualSteps.announce", { current: step + 1, total: STEP_IDS.length, name: t(`qualSteps.steps.${STEP_IDS[step]}`) }));
-    headingRef.current?.focus();
-  }, [step, t]);
-
   useEffect(() => {
     if (!capNotice) return undefined;
     const timer = setTimeout(() => setCapNotice(""), 4000);
@@ -128,22 +110,25 @@ export default function QualificationsEditor({
 
   const hasItem = (itemValue, itemType) => safeValue.some((item) => sameItem(item, itemValue, itemType));
 
-  // Single entry point for adding one or more items at once (a palette tap,
-  // an Enter-add, or a whole role/template's worth) — applies instantly, no
-  // separate "apply" step, and enforces the skill cap along the way instead
+  // Single entry point for adding one or more items at once (a pick, a typed custom item, or a
+  // whole template's worth). Applies instantly and enforces the skill cap along the way instead
   // of letting a bulk add silently blow past it.
-  const addItems = (incoming) => {
-    const seen = new Set(safeValue.map(dedupeKey));
-    let runningSkillCount = skillCount;
+  const addItems = (incoming, base = safeValue) => {
+    const seen = new Set(base.map(dedupeKey));
+    let runningSkillCount = countSkillQualifications(base);
     let skippedForCap = false;
     const toAdd = [];
 
     incoming.forEach((raw) => {
+      // Picked from the catalog or typed: either way it is tied to its catalog id (or a custom entry).
+      const ref = normalizeQualification({ type: raw.type, value: raw.value, group: raw.group, skillId: raw.skillId });
       const item = {
         type: foldType(raw.type),
-        value: String(raw.value || "").trim(),
+        value: ref.value,
         optional: isSkillType(raw.type) ? true : Boolean(raw.optional),
         ...(raw.group ? { group: raw.group } : {}),
+        ...(ref.skillId ? { skillId: ref.skillId } : {}),
+        ...(ref.custom ? { custom: true } : {}),
       };
       if (!item.value) return;
       const key = dedupeKey(item);
@@ -164,30 +149,40 @@ export default function QualificationsEditor({
     }
     if (!toAdd.length) return;
 
-    const next = [...safeValue, ...toAdd].map((item, index) => ({ ...item, order: index }));
+    const next = [...base, ...toAdd].map((item, index) => ({ ...item, order: index }));
     onChange(next);
+  };
+
+  // Done in the skills picker sheet: drop the unticked skills and add the newly ticked ones in one change
+  // (new skills get the same default as typed ones, and the skill cap still applies).
+  const applySkillDraft = ({ toAdd, toRemove }) => {
+    const kept = safeValue.filter((item) => !toRemove.some((gone) => sameItem(item, gone.value, gone.type)));
+    if (toAdd.length) addItems(toAdd.map((item) => ({ ...newItemShape("skills"), ...item, optional: true })), kept);
+    else onChange(kept.map((item, index) => ({ ...item, order: index })));
   };
 
   const removeItem = (index) => {
     onChange(safeValue.filter((_, i) => i !== index).map((item, i) => ({ ...item, order: i })));
   };
 
-  const toggleRequired = (index) => {
+  const setLevel = (index, optional) => {
     // Personal skills have no Required control; only documents can change level.
-    onChange(safeValue.map((item, i) => (i === index && !isSkillType(item.type) ? { ...item, optional: !item.optional } : item)));
+    onChange(safeValue.map((item, i) => (i === index && !isSkillType(item.type) ? { ...item, optional } : item)));
   };
 
-  const togglePaletteItem = (itemValue, itemType) => {
-    if (hasItem(itemValue, itemType)) {
-      onChange(
-        safeValue
-          .filter((item) => !sameItem(item, itemValue, itemType))
-          .map((item, index) => ({ ...item, order: index }))
-      );
+  // A listed item: tick adds it, tick again removes it. New documents start as Required.
+  const toggleListed = (sectionId, item) => {
+    if (hasItem(item.value, item.type)) {
+      onChange(safeValue.filter((existing) => !sameItem(existing, item.value, item.type)).map((existing, index) => ({ ...existing, order: index })));
       return;
     }
-    const group = STEP_GROUP_FOR_ITEM[stepId];
-    addItems([{ type: itemType, value: itemValue, optional: showRequiredToggle ? newItemOptional : true, ...(group ? { group } : {}) }]);
+    const group = GROUP_FOR_ITEM[sectionId];
+    addItems([{ type: item.type, value: item.value, skillId: item.skillId, optional: !canChooseRequired(sectionId), ...(group ? { group } : {}) }]);
+  };
+
+  // Text that is not in the list becomes the section's own kind of item.
+  const addCustom = (sectionId, text) => {
+    addItems([{ ...newItemShape(sectionId), value: text, optional: !canChooseRequired(sectionId) }]);
   };
 
   const applySuggestion = () => {
@@ -195,26 +190,9 @@ export default function QualificationsEditor({
     addItems(normalizeQualifications(suggestion.items));
   };
 
-  const loadRole = (template) => {
-    addItems(normalizeQualifications(template.items));
-  };
-
-  // The search is scoped to the current step: a match comes from this step's items, and a
-  // typed custom item gets this step's category.
-  const stepItems = groupsOfStep(stepId).flatMap((g) => g.items);
-  const handleSearchEnter = () => {
-    const query = search.trim();
-    if (!query) return;
-    const q = query.toLowerCase();
-    const group = STEP_GROUP_FOR_ITEM[stepId];
-    const optional = showRequiredToggle ? newItemOptional : true;
-    const found = stepItems.find((item) => item.value.toLowerCase() === q) || stepItems.find((item) => item.value.toLowerCase().includes(q));
-    if (found) {
-      addItems([{ type: found.type, value: found.value, optional, ...(group ? { group } : {}) }]);
-    } else {
-      addItems([{ ...newItemShape(stepId), value: query, optional }]);
-    }
-    setSearch("");
+  const loadTemplate = (id) => {
+    const template = resolvedTemplates.find((tpl) => String(tpl.id) === String(id));
+    if (template) addItems(normalizeQualifications(template.items));
   };
 
   const handleSaveTemplate = async () => {
@@ -241,38 +219,14 @@ export default function QualificationsEditor({
     }
   };
 
-  // ---- Palette: this step's items (and the in-step filter), searched, capped at 12 ----
-  const stepGroups = groupsOfStep(stepId);
-  const filterGroups = stepId === "skills" && filter !== "all" ? stepGroups.filter((g) => g.id === filter) : stepGroups;
-  const paletteItems = filterGroups.flatMap((g) => g.items);
-  const q = search.trim().toLowerCase();
-  const matchingGroupItems = q ? paletteItems.filter((item) => item.value.toLowerCase().includes(q)) : paletteItems;
-  const showAllKey = `${stepId}:${filter}`;
-  const showAll = Boolean(showAllByTab[showAllKey]);
-  const visibleItems = showAll ? matchingGroupItems : matchingGroupItems.slice(0, PALETTE_PAGE_SIZE);
-  const hiddenCount = matchingGroupItems.length - visibleItems.length;
-
+  const sectionCounts = countsByStep(safeValue);
+  // Once a section holds something it stays open, even if the person later removes everything in it.
+  const toOpen = STEP_IDS.filter((id) => sectionCounts[id] > 0 && openChoice[id] === undefined);
+  if (toOpen.length) setOpenChoice((prev) => ({ ...prev, ...Object.fromEntries(toOpen.map((id) => [id, true])) }));
+  const activeGroups = groupActiveItems(safeValue);
   // The Broad / Balanced / Narrow label counts required documents (personal skills are never required).
   const requiredCount = requiredDocumentCount(safeValue);
   const strictness = strictnessTier(requiredCount);
-  const activeGroups = groupActiveItems(safeValue);
-
-  const goTo = (next) => {
-    movedByUser.current = true;
-    setFinished(false);
-    setFilter("all");
-    setSearch("");
-    setStep(next);
-    setMaxReached((m) => Math.max(m, next));
-  };
-  const skipStep = () => {
-    setSkipped((prev) => ({ ...prev, [stepId]: true }));
-    goTo(Math.min(step + 1, STEP_IDS.length - 1));
-  };
-  const finish = () => {
-    setFinished(true);
-    setAnnounce(t("qualSteps.doneAnnounce"));
-  };
 
   return (
     <div className="qe">
@@ -290,315 +244,202 @@ export default function QualificationsEditor({
       )}
 
       {showTemplates && resolvedTemplates.length > 0 && (
-        <div className="qe-roles">
-          <span className="qe-roles-label">Start from a role</span>
-          <div className="qe-roles-chips">
-            {resolvedTemplates.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                className="qe-role-chip"
-                onClick={() => loadRole(tpl)}
-                disabled={disabled}
-                title={`Add ${tpl.name}'s typical requirements`}
-              >
-                <FaPlus /> {tpl.name}
-              </button>
+        <div className="qe-templates">
+          <label htmlFor="qe-template-select">Start from a template</label>
+          <select
+            id="qe-template-select"
+            value=""
+            disabled={disabled}
+            onChange={(event) => loadTemplate(event.target.value)}
+          >
+            <option value="">Choose a template to fill this in…</option>
+            {alphabetize(resolvedTemplates, (tpl) => tpl.name).map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
             ))}
-          </div>
+          </select>
         </div>
       )}
 
-      {/* ---- In-step stepper: Personal skills, TESDA & Certifications, Government clearances ---- */}
-      <nav className="qe-stepper" aria-label={t("qualSteps.stepperLabel")}>
-        <ol className="qe-stepper-list">
-          {STEP_IDS.map((id, index) => {
-            const count = stepCounts[id];
-            const status = stepStatus(count, skipped[id]);
-            const reachable = isStepReachable(index, maxReached, safeValue.length > 0);
-            return (
-              <li key={id} className="qe-stepper-item">
-                <button
-                  type="button"
-                  className={`qe-step ${index === step ? "is-current" : ""} ${count > 0 ? "is-filled" : ""}`}
-                  aria-current={index === step ? "step" : undefined}
-                  disabled={disabled || !reachable}
-                  onClick={() => goTo(index)}
-                >
-                  <span className="qe-step-num" aria-hidden="true">{count > 0 ? <FaCheck /> : index + 1}</span>
-                  <span className="qe-step-text">
-                    <span className="qe-step-name">{t(`qualSteps.steps.${id}`)}</span>
-                    <span className="qe-step-status">
-                      {status === "count" ? t("qualSteps.countAdded", { count }) : status === "skipped" ? t("qualSteps.noneNeeded") : t("qualSteps.noneAdded")}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      <p className="ds-sr-only" role="status" aria-live="polite">{announce}</p>
+      <div className="qe-summary" role="status">
+        <span>
+          <strong>{safeValue.length}</strong> {safeValue.length === 1 ? "qualification" : "qualifications"} added
+        </span>
+        <span className={`qe-strictness qe-strictness--${strictness.toLowerCase()}`}>
+          {strictness === "Narrow" && <FaExclamationTriangle aria-hidden="true" />}
+          {strictness} ({requiredCount} required)
+        </span>
+      </div>
+      <p className="qe-rule">Required items filter candidates out. Preferred items only help rank them.</p>
+      {strictness === "Narrow" && (
+        <p className="qe-strictness-warning">
+          {requiredCount} required items may filter out otherwise-qualified candidates. Consider
+          marking some as Preferred instead.
+        </p>
+      )}
 
-      <section className="qe-step-panel" aria-labelledby="qe-step-heading">
-        <h3 id="qe-step-heading" className="qe-step-heading" tabIndex={-1} ref={headingRef}>
-          {t(`qualSteps.steps.${stepId}`)}
-        </h3>
-        <p className="qe-step-explain">{t(`qualSteps.explain.${stepId}`)}</p>
-
-        <div className="qe-search-head">
-          <span className="qe-search-head-label">Find or add a qualification</span>
-          {showRequiredToggle ? (
-            <span className="qe-search-head-toggle">
-              <span className="qe-search-head-toggle-text">New items are added as</span>
-              <span className="qe-seg" role="group" aria-label="New items are added as">
-                <button
-                  type="button"
-                  className={`qe-seg-btn ${!newItemOptional ? "is-active" : ""}`}
-                  onClick={() => setNewItemOptional(false)}
-                  disabled={disabled}
-                >
-                  Required
-                </button>
-                <button
-                  type="button"
-                  className={`qe-seg-btn ${newItemOptional ? "is-active" : ""}`}
-                  onClick={() => setNewItemOptional(true)}
-                  disabled={disabled}
-                >
-                  Preferred
-                </button>
-              </span>
-            </span>
-          ) : (
-            <span className="qe-personal-note">{t("qualSteps.personalNote")}</span>
-          )}
-        </div>
-        <div className="qe-search">
-          <FaSearch />
-          <input
-            type="text"
-            aria-label="Find or add a qualification"
-            value={search}
-            placeholder="Type a skill, licence or clearance. Press Enter to add."
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                handleSearchEnter();
-              }
-            }}
-            disabled={disabled}
-          />
-        </div>
-
-        {capNotice && (
-          <div className="qe-cap-notice">
-            <FaExclamationTriangle /> {capNotice}
-          </div>
-        )}
-
-        {stepId === "skills" && (
-          <div className="qe-tabs" role="group" aria-label={t("qualSteps.filterLabel")}>
-            {[{ id: "all", label: t("qualSteps.filterAll") }, ...stepGroups.map((g) => ({ id: g.id, label: g.label }))].map((tab) => (
+      {STEP_IDS.map((id) => {
+        const entries = activeGroups[id];
+        const open = openChoice[id] ?? sectionCounts[id] > 0;
+        const bodyId = `qe-sec-${id}`;
+        const isSkills = id === "skills";
+        return (
+          <section key={id} className="qe-sec">
+            <h4 className="qe-sec__title">
               <button
-                key={tab.id}
                 type="button"
-                aria-pressed={filter === tab.id}
-                className={`qe-tab ${filter === tab.id ? "is-active" : ""}`}
-                onClick={() => setFilter(tab.id)}
-                disabled={disabled}
+                className="qe-sec__head"
+                aria-expanded={open}
+                aria-controls={bodyId}
+                onClick={() => setOpenChoice((prev) => ({ ...prev, [id]: !open }))}
               >
-                {tab.label}
+                <span className="qe-sec__name">{t(`qualSteps.steps.${id}`)}</span>
+                <span className="qe-count">{sectionCounts[id]}</span>
+                <FaChevronDown className="qe-sec__chevron" aria-hidden="true" />
               </button>
-            ))}
-          </div>
-        )}
+              <InfoPopover label={`About ${t(`qualSteps.steps.${id}`)}`}>
+                <p>{t(`qualSteps.explain.${id}`)}</p>
+              </InfoPopover>
+            </h4>
 
-        <div className="qe-palette-group">
-          {visibleItems.length === 0 ? (
-            <p className="qe-palette-empty">
-              {q ? "Nothing matches that in this category. Press Enter to add it as a custom item." : "No items in this category."}
-            </p>
-          ) : (
-            <div className="qe-palette">
-              {visibleItems.map((item) => {
-                const active = hasItem(item.value, item.type);
-                const capBlocked = !active && isSkillType(item.type) && skillCapReached;
-                return (
-                  <button
-                    key={`${item.type}-${item.value}`}
-                    type="button"
-                    className={`qe-palette-pill ${active ? "is-active" : ""} ${capBlocked ? "is-cap-blocked" : ""}`}
-                    onClick={() => togglePaletteItem(item.value, item.type)}
-                    disabled={disabled || capBlocked}
-                    aria-pressed={active}
-                    title={capBlocked ? `Skill limit reached (${MAX_SKILL_QUALIFICATIONS}/${MAX_SKILL_QUALIFICATIONS})` : undefined}
-                  >
-                    {active ? <FaCheck /> : <FaPlus />}
-                    {item.value}
+            {open && (
+              <div id={bodyId} className="qe-sec__body">
+                {isSkills && isPhone ? (
+                  <button type="button" className="qe-add-skills" onClick={() => setSkillsSheetOpen(true)} disabled={disabled} aria-haspopup="dialog">
+                    <FaPlus aria-hidden="true" /> Add skills
                   </button>
-                );
-              })}
-            </div>
-          )}
-          {hiddenCount > 0 && (
-            <button type="button" className="qe-show-all-btn" onClick={() => setShowAllByTab((prev) => ({ ...prev, [showAllKey]: true }))}>
-              Show all {matchingGroupItems.length}
-            </button>
-          )}
-        </div>
+                ) : (
+                <QualificationPicker
+                  items={SECTION_ITEMS[id]}
+                  chosen={(item) => hasItem(item.value, item.type)}
+                  blocked={(item) => isSkills && isSkillType(item.type) && skillCapReached}
+                  onToggle={(item) => toggleListed(id, item)}
+                  onAddCustom={(text) => addCustom(id, text)}
+                  placeholder={isSkills ? "Search or type a skill, then press Enter…" : "Search or type a name, then press Enter…"}
+                  ariaLabel={`Add ${t(`qualSteps.steps.${id}`)}`}
+                  disabled={disabled}
+                />
+                )}
 
-        <div className="qe-step-nav">
-          <button type="button" className="qe-ghost-btn" onClick={() => goTo(step - 1)} disabled={disabled || step === 0}>
-            {t("qualSteps.back")}
-          </button>
-          <span className="qe-step-nav-right">
-            {showRequiredToggle && (
-              <button type="button" className="qe-ghost-btn" onClick={skipStep} disabled={disabled}>
-                {t("qualSteps.noneNeeded")}
-              </button>
-            )}
-            {step < STEP_IDS.length - 1 ? (
-              <button type="button" className="qe-primary-btn" onClick={() => goTo(step + 1)} disabled={disabled}>
-                {t("qualSteps.next")}
-              </button>
-            ) : (
-              <button type="button" className="qe-primary-btn" onClick={finish} disabled={disabled}>
-                {t("qualSteps.done")}
-              </button>
-            )}
-          </span>
-        </div>
-        {finished && <p className="qe-step-done">{t("qualSteps.doneNote")}</p>}
-      </section>
+                {isSkills && capNotice && (
+                  <div className="qe-cap-notice">
+                    <FaExclamationTriangle aria-hidden="true" /> {capNotice}
+                  </div>
+                )}
 
-      {/* ---- Active qualifications, grouped Required / Preferred ---- */}
-      <div className="qe-active">
-        <div className="qe-active-head">
-          <div className="qe-active-title">
-            <FaListUl />
-            <span>Active qualifications</span>
-            <span className="qe-count">{safeValue.length}</span>
-          </div>
-          <span className={`qe-strictness qe-strictness--${strictness.toLowerCase()}`}>
-            {strictness === "Narrow" && <FaExclamationTriangle />}
-            {strictness} ({requiredCount} required)
-          </span>
-        </div>
-
-        {strictness === "Narrow" && (
-          <p className="qe-strictness-warning">
-            {requiredCount} required items may filter out otherwise-qualified candidates. Consider
-            marking some as Preferred instead.
-          </p>
-        )}
-
-        {safeValue.length === 0 && (
-          <p className="qe-active-empty">
-            No qualifications yet. Search above, pick from a category, or start from a role.
-          </p>
-        )}
-
-        {STEP_IDS.map((id) => {
-          const entries = activeGroups[id];
-          const headingId = `qe-group-${id}`;
-          return (
-            <section key={id} className="qe-active-section qe-active-group" aria-labelledby={headingId}>
-              <h4 id={headingId} className="qe-active-section-label qe-active-group-title">
-                {t(`qualSteps.steps.${id}`)}
-                <span className="qe-count qe-count--small">{entries.length}</span>
-              </h4>
-              {entries.length === 0 ? (
-                <p className="qe-active-group-empty">{t("qualSteps.noneAdded")}</p>
-              ) : (
-                <div className="qe-active-grid">
-                  {entries.map(({ item, index }) => {
-                    const preferred = Boolean(item.optional);
-                    const fixedPreferred = isSkillType(item.type);
-                    return (
-                      <span key={`${item.type}-${item.value}-${index}`} className={`qe-tag ${preferred ? "is-preferred" : ""}`}>
-                        <span className="qe-tag-value">{item.value}</span>
-                        {fixedPreferred ? (
-                          <span className="qe-tag-switch is-preferred is-fixed">Preferred</span>
-                        ) : (
+                {entries.length === 0 ? (
+                  <p className="qe-sec__empty">{t("qualSteps.noneAdded")}</p>
+                ) : (
+                  <ul className="qe-rows">
+                    {entries.map(({ item, index }) => {
+                      const preferred = Boolean(item.optional);
+                      const fixed = isSkillType(item.type);
+                      return (
+                        <li key={`${item.type}-${item.value}-${index}`} className="qe-row">
+                          <span className="qe-row__value">{item.value}</span>
+                          {fixed ? (
+                            <span className="qe-row__fixed">Preferred</span>
+                          ) : (
+                            <span className="qe-level" role="group" aria-label={`${item.value}: level`}>
+                              <button
+                                type="button"
+                                className={`qe-level__btn ${!preferred ? "is-active" : ""}`}
+                                aria-pressed={!preferred}
+                                onClick={() => setLevel(index, false)}
+                                disabled={disabled}
+                              >
+                                Required
+                              </button>
+                              <button
+                                type="button"
+                                className={`qe-level__btn ${preferred ? "is-active" : ""}`}
+                                aria-pressed={preferred}
+                                onClick={() => setLevel(index, true)}
+                                disabled={disabled}
+                              >
+                                Preferred
+                              </button>
+                            </span>
+                          )}
                           <button
                             type="button"
-                            className={`qe-tag-switch ${preferred ? "is-preferred" : ""}`}
-                            onClick={() => toggleRequired(index)}
+                            className="qe-row__remove"
+                            onClick={() => removeItem(index)}
                             disabled={disabled}
-                            title={preferred ? "Switch to Required" : "Switch to Preferred"}
+                            aria-label={`Remove ${item.value}`}
                           >
-                            {preferred ? "Preferred" : "Required"}
+                            <FaTimes aria-hidden="true" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="qe-tag-remove"
-                          onClick={() => removeItem(index)}
-                          disabled={disabled}
-                          aria-label={`Remove ${item.value}`}
-                        >
-                          <FaTimes />
-                        </button>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          );
-        })}
-
-        {onSaveTemplate && (
-          <div className="qe-save-template">
-            {showTemplateSave ? (
-              <div className="qe-save-template-form">
-                <input
-                  type="text"
-                  value={templateName}
-                  placeholder="Template name (e.g. Kitchen Staff)"
-                  onChange={(event) => setTemplateName(event.target.value)}
-                  disabled={savingTemplate}
-                />
-                <button
-                  type="button"
-                  className="qe-ghost-btn"
-                  onClick={handleSaveTemplate}
-                  disabled={savingTemplate || !templateName.trim()}
-                >
-                  {savingTemplate ? "Saving…" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  className="qe-ghost-btn"
-                  onClick={() => {
-                    setShowTemplateSave(false);
-                    setSaveError("");
-                  }}
-                  disabled={savingTemplate}
-                >
-                  Cancel
-                </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-            ) : (
+            )}
+          </section>
+        );
+      })}
+
+      {skillsSheetOpen && (
+        <SkillPickerSheet
+          title="Select personal skills"
+          items={SECTION_ITEMS.skills}
+          current={activeGroups.skills.map((entry) => entry.item)}
+          max={MAX_SKILL_QUALIFICATIONS}
+          onApply={applySkillDraft}
+          onClose={() => setSkillsSheetOpen(false)}
+        />
+      )}
+
+      {onSaveTemplate && (
+        <div className="qe-save-template">
+          {showTemplateSave ? (
+            <div className="qe-save-template-form">
+              <input
+                type="text"
+                value={templateName}
+                placeholder="Template name, e.g. Kitchen Staff…"
+                aria-label="Template name"
+                onChange={(event) => setTemplateName(event.target.value)}
+                disabled={savingTemplate}
+              />
               <button
                 type="button"
-                className="qe-link-btn"
+                className="qe-ghost-btn"
+                onClick={handleSaveTemplate}
+                disabled={savingTemplate || !templateName.trim()}
+              >
+                {savingTemplate ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                className="qe-ghost-btn"
                 onClick={() => {
-                  setShowTemplateSave(true);
-                  setTemplateName("");
+                  setShowTemplateSave(false);
                   setSaveError("");
                 }}
-                disabled={safeValue.length === 0}
+                disabled={savingTemplate}
               >
-                <FaRegSave /> Save these as a reusable template
+                Cancel
               </button>
-            )}
-            {saveError && <div className="qe-save-template-error">{saveError}</div>}
-          </div>
-        )}
-      </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="qe-link-btn"
+              onClick={() => {
+                setShowTemplateSave(true);
+                setTemplateName("");
+                setSaveError("");
+              }}
+              disabled={safeValue.length === 0}
+            >
+              <FaRegSave /> Save these as a reusable template
+            </button>
+          )}
+          {saveError && <div className="qe-save-template-error">{saveError}</div>}
+        </div>
+      )}
     </div>
   );
 }

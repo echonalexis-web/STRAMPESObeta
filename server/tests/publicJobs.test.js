@@ -7,6 +7,7 @@ jest.mock("../models/JobVacancy", () => ({ find: jest.fn(), findOne: jest.fn(), 
 jest.mock("../models/User", () => ({ find: jest.fn(), findById: jest.fn() }));
 jest.mock("../models/EmployerProfile", () => ({ find: jest.fn() }));
 jest.mock("../services/systemOptionService", () => ({ getActiveValues: jest.fn() }));
+jest.mock("../utils/jobDisplay", () => ({ getHiredCountMap: async () => ({}) }));
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 
 process.env.JWT_SECRET = "local-test-secret";
@@ -199,7 +200,7 @@ describe.each(["/api/jobs", "/api/v1/jobs"])("%s public list", (prefix) => {
     noPrivate(res.body);
     const first = res.body.jobs[0];
     expect(Object.keys(first).sort()).toEqual(
-      ["_id", "applicationDeadline", "createdAt", "description", "employer", "industry", "jobType", "location", "qualifications", "responsibilities", "salary", "salaryMax", "salaryMin", "slots", "title", "workNature"].sort()
+      ["_id", "applicationDeadline", "createdAt", "description", "employer", "industry", "jobType", "location", "qualifications", "remainingSlots", "responsibilities", "salary", "salaryMax", "salaryMin", "slots", "title", "workNature"].sort()
     );
     expect(first.employer).toEqual({ companyName: "Acme Marinduque", profileImage: "uploads/profiles/a.png" });
   });

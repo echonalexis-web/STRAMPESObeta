@@ -15,12 +15,12 @@ test("match is case-insensitive, accent-insensitive and ignores extra spaces", (
 });
 
 test("matches anywhere in the label, not only at the start", () => {
-  assert.deepEqual(matchSuggestions("pan", OPTIONS), ["Panamanian", "Spanish", "Japanese"]);
+  assert.deepEqual(matchSuggestions("pan", OPTIONS), ["Panamanian", "Japanese", "Spanish"]);
 });
 
 test("prefix first: a prefix hit outranks an earlier inside hit", () => {
   const options = ["Registered Nurse", "Nurse Aide", "Licensed Practical Nurse"];
-  assert.deepEqual(matchSuggestions("nurse", options), ["Nurse Aide", "Registered Nurse", "Licensed Practical Nurse"]);
+  assert.deepEqual(matchSuggestions("nurse", options), ["Nurse Aide", "Licensed Practical Nurse", "Registered Nurse"]);
 });
 
 test("at most 8 results; empty query and no match give an empty list", () => {

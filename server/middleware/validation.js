@@ -7,6 +7,7 @@ const {
   EMPLOYMENT_TYPE_VALUES,
   UNEMPLOYMENT_REASON_VALUES,
 } = require('../utils/enumValues');
+const { guardNsrpRev3 } = require('../utils/nsrpRev3Guard');
 
 // ============ SANITIZATION ============
 const sanitizeInput = (value) => {
@@ -162,7 +163,10 @@ const validateUserUpdate = (req, res, next) => {
     if (disability !== undefined && !Array.isArray(disability)) {
       errors.push('Disability must be an array');
     } else if (disability) {
-      const validDisabilities = ["Visual", "Hearing", "Speech", "Physical", "Others"];
+      // NSRP Form 1 Rev 3 prints "Others, specify" for disability, so "Others" is accepted
+      // again (its text is disabilityOther); "None" and "Prefer not to say" are the explicit
+      // answers the profile form sends.
+      const validDisabilities = ["Visual", "Hearing", "Speech", "Physical", "Others", "None", "Prefer not to say"];
       for (const d of disability) {
         if (!validDisabilities.includes(d)) {
           errors.push('Invalid disability type');
@@ -199,6 +203,10 @@ const validateUserUpdate = (req, res, next) => {
     if (laidoffCountry !== undefined && laidoffCountry && laidoffCountry.length > 50) {
       errors.push('Laid off country too long');
     }
+    // NSRP Form 1 Rev 3 fields (lists, exact-five skills, "Others" text, yes/no answers).
+    // The profile route re-checks the same rules in authController.updateProfile.
+    const rev3 = guardNsrpRev3(req.body, 'jobseeker');
+    if (!rev3.ok) addCoded(rev3.error.code, rev3.error.field, rev3.error.message);
   }
 
   if (req.user?.role === 'employer' || !req.user) {

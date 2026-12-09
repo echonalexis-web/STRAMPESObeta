@@ -1,0 +1,49 @@
+/* "Government ID Numbers" card body (components/GovernmentIdNumbersField.jsx). */
+.gidn { display: flex; flex-direction: column; gap: 0.75rem; }
+.gidn-grid { align-items: start; }
+.gidn-field { animation: gidn-in 0.18s ease both; }
+.gidn-field.is-leaving { animation: gidn-out 0.18s ease both; pointer-events: none; }
+
+@keyframes gidn-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gidn-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+.gidn-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.9rem;
+}
+.gidn-confirm button {
+  min-height: 36px;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gidn-confirm__yes { background: #b91c1c; color: #fff; }
+.gidn-confirm__no { background: #fff; color: #334155; border-color: #cbd5e1 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gidn-field,
+  .gidn-field.is-leaving { animation: none; }
+}
+
+/* Helper line under the onboarding card title. */
+.onboarding-hint-text {
+  margin: -0.25rem 0 0.9rem;
+  font-size: 0.9rem;
+  color: var(--ob-neutral-500, #64748b);
+}

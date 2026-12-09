@@ -36,22 +36,27 @@
   .pj-login-note .ds-btn { width: 100%; }
 }
 
-/* Public list only: the pager (summary and page buttons) is centred under the cards. */
-.pj .pager {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-.pj .pager__nav {
-  justify-content: center;
+/* Public list, wide screens only: the pager (summary and page buttons) is centred under the cards.
+   Phones use the shared pager card like every other screen. */
+@media (min-width: 768px) {
+  .pj .pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .pj .pager__nav {
+    justify-content: center;
+  }
 }
 
 /* The footer sits right under the list, so the pager's large bottom margin (meant to
-   clear a floating button on other pages) is trimmed here. */
-.pj .pager--card {
-  margin-bottom: var(--ds-space-6, 32px);
+   clear a floating button on other pages) is trimmed here, on wide screens. */
+@media (min-width: 768px) {
+  .pj .pager--card {
+    margin-bottom: var(--ds-space-6, 32px);
+  }
 }
 
 /* A fixed 1 / 2 / 3 column grid. When the page does not fill its last row, the FIRST

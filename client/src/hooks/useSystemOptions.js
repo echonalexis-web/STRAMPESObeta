@@ -41,7 +41,21 @@ function fetchCategory(category) {
  * transition. `extra` appends values this category doesn't manage itself
  * (e.g. the legacy "Remote" jobType), re-sorted alphabetically alongside it.
  */
-export function useSystemOptions(category, { fallback = [], extra = [] } = {}) {
+const dedupeSorted = (values) => {
+  const seen = new Set();
+  return values
+    .filter((value) => {
+      const key = String(value).trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.localeCompare(b));
+};
+
+const NO_OPTIONS = [];
+
+export function useSystemOptions(category, { fallback = NO_OPTIONS, extra = NO_OPTIONS } = {}) {
   const [state, setState] = useState(() => ({ category, catalog: cache.get(category) || null, error: false }));
   const catalog = state.category === category ? state.catalog : cache.get(category) || null;
   const error = state.category === category && state.error;
@@ -69,7 +83,8 @@ export function useSystemOptions(category, { fallback = [], extra = [] } = {}) {
   const resolved = catalog === null || (catalog.values.length === 0 && !catalog.configured)
     ? fallback
     : catalog.values;
-  const combined = extra.length ? [...resolved, ...extra].sort((a, b) => a.localeCompare(b)) : resolved;
+  // Merge and sort alphabetically, dropping repeats (ignoring case) so the list has no redundant entries.
+  const combined = extra.length ? dedupeSorted([...resolved, ...extra]) : resolved;
 
   return { options: combined, loading, error };
 }

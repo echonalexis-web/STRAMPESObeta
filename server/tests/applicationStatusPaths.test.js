@@ -7,7 +7,17 @@ const fs = require("fs");
 const path = require("path");
 
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
-jest.mock("../models/JobApplication", () => ({ findById: jest.fn(), find: jest.fn(), create: jest.fn() }));
+// A status change is saved with a guarded updateOne; the mock records the fields it was given on the
+// application it targets, so the tests can read them like a save.
+const mockApplications = new Map();
+jest.mock("../models/JobApplication", () => ({
+  findById: jest.fn(), find: jest.fn(), create: jest.fn(), exists: jest.fn().mockResolvedValue(null),
+  updateOne: jest.fn(async (filter, update) => {
+    const app = mockApplications.get(String(filter._id));
+    if (app) app.saves.push({ status: update.$set.status, statusUpdatedAt: update.$set.statusUpdatedAt, hiredAt: update.$set.hiredAt, firstResponseAt: update.$set.firstResponseAt });
+    return { matchedCount: app ? 1 : 0 };
+  }),
+}));
 jest.mock("../models/JobVacancy", () => ({}));
 jest.mock("../models/JobseekerProfile", () => ({}));
 jest.mock("../models/JobseekerDocument", () => ({}));
@@ -52,6 +62,7 @@ const makeApplication = (over = {}) => {
   };
   app.save = jest.fn(async function save() { saves.push({ status: this.status, statusUpdatedAt: this.statusUpdatedAt, hiredAt: this.hiredAt, firstResponseAt: this.firstResponseAt }); });
   app.saves = saves;
+  mockApplications.set(String(app._id), app);
   return app;
 };
 
@@ -69,33 +80,51 @@ const makeRes = () => {
 };
 const reqFor = (over = {}) => ({ user: { _id: EMPLOYER_ID, id: EMPLOYER_ID, role: "employer" }, params: {}, body: {}, headers: {}, ip: "127.0.0.1", app: { get: jest.fn() }, get: jest.fn(), ...over });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  // clearAllMocks keeps queued Once-values and implementations: start every test with none queued.
+  JobApplication.find.mockReset();
+  JobApplication.find.mockReturnValue(chain([]));
+  JobApplication.exists.mockReset();
+  JobApplication.exists.mockResolvedValue(null);
+});
 
 describe("employer single update", () => {
-  test("pending to under_review sets firstResponseAt and statusUpdatedAt", async () => {
-    const app = makeApplication();
+  test("under review to shortlisted sets statusUpdatedAt and keeps the first response date", async () => {
+    // Opening the application (pending -> under review) is the first response; shortlisting comes after it.
+    const app = makeApplication({ status: "under_review", firstResponseAt: new Date("2026-01-01") });
     JobApplication.findById.mockReturnValue(chain(app));
-    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "under_review" } }), makeRes());
+    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "shortlisted", expectedStatus: "under_review" } }), makeRes());
     expect(app.saves).toHaveLength(1);
     expect(app.saves[0].statusUpdatedAt).toBeInstanceOf(Date);
-    expect(app.saves[0].firstResponseAt).toBeInstanceOf(Date);
+    expect(app.saves[0].firstResponseAt).toEqual(new Date("2026-01-01"));
     expect(app.saves[0].hiredAt).toBeNull();
   });
 
-  test("shortlisted to hired sets hiredAt; hired back to pending clears it", async () => {
-    const app = makeApplication({ status: "shortlisted", firstResponseAt: new Date("2026-01-01") });
+  test("opening a pending application sets the first response date", async () => {
+    const app = makeApplication();
     JobApplication.findById.mockReturnValue(chain(app));
-    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "hired" } }), makeRes());
+    await employer.markUnderReview(reqFor({ params: { applicationId: app._id } }), makeRes());
+    expect(app.saves).toHaveLength(1);
+    expect(app.saves[0].status).toBe("under_review");
+    expect(app.saves[0].firstResponseAt).toBeInstanceOf(Date);
+  });
+
+  test("interviewed to hired sets hiredAt and keeps the first response date; hired is final", async () => {
+    const app = makeApplication({ status: "interviewed", firstResponseAt: new Date("2026-01-01") });
+    JobApplication.findById.mockReturnValue(chain(app));
+    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "hired", expectedStatus: "interviewed" } }), makeRes());
     expect(app.saves[0].hiredAt).toBeInstanceOf(Date);
     expect(app.saves[0].firstResponseAt).toEqual(new Date("2026-01-01")); // not overwritten
-    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "pending" } }), makeRes());
-    expect(app.saves[1].hiredAt).toBeNull();
+    // A hired application cannot be moved back, so its hire date is never cleared.
+    await employer.updateApplicationStatus(reqFor({ params: { applicationId: app._id }, body: { status: "pending", expectedStatus: "hired" } }), makeRes());
+    expect(app.saves).toHaveLength(1);
   });
 });
 
 describe("employer no-show reject", () => {
   test("sets the response and last-change dates", async () => {
-    const app = makeApplication();
+    const app = makeApplication({ status: "interview_scheduled", firstResponseAt: new Date("2026-01-01") });
     JobApplication.findById.mockReturnValue(chain(app));
     await employer.markInterviewNoShow(reqFor({ params: { applicationId: app._id } }), makeRes());
     expect(app.saves).toHaveLength(1);
@@ -107,16 +136,16 @@ describe("employer no-show reject", () => {
 
 describe("employer bulk update", () => {
   test("every selected application gets the dates", async () => {
-    const one = makeApplication({ _id: "1".repeat(24) });
-    const two = makeApplication({ _id: "2".repeat(24), status: "shortlisted" });
-    JobApplication.find.mockReturnValue(chain([one, two]));
-    await employer.bulkUpdateApplicationStatuses(reqFor({ body: { applicationIds: [one._id, two._id], status: "hired" } }), makeRes());
+    const one = makeApplication({ _id: "1".repeat(24), status: "interviewed" });
+    const two = makeApplication({ _id: "2".repeat(24), status: "interviewed", applicant: { _id: "b".repeat(24), name: "Ben" } });
+    // the batch itself, then nothing else (no other open applications to withdraw, nothing to refetch)
+    JobApplication.find.mockReturnValueOnce(chain([one, two])).mockReturnValue(chain([]));
+    await employer.bulkUpdateApplicationStatuses(reqFor({ body: { applicationIds: [one._id, two._id], status: "hired", expectedStatuses: { [one._id]: "interviewed", [two._id]: "interviewed" } } }), makeRes());
     for (const app of [one, two]) {
       expect(app.saves).toHaveLength(1);
       expect(app.saves[0].hiredAt).toBeInstanceOf(Date);
       expect(app.saves[0].statusUpdatedAt).toBeInstanceOf(Date);
     }
-    expect(one.saves[0].firstResponseAt).toBeInstanceOf(Date); // pending to hired is a response
   });
 });
 

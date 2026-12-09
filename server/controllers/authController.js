@@ -86,6 +86,18 @@ const getAppealWindowDays = async () => {
 // services can build the same absolute links — see that file.)
 const { clientBaseUrl } = require("../utils/clientUrl");
 const { tidyCitizenship, tidyNamedList } = require("../utils/profileText");
+const { guardNsrpRev3 } = require("../utils/nsrpRev3Guard");
+const { cleanOtherLanguages, legacyOthersFromRows, deriveDialects } = require("../utils/languageRows");
+const { migrateProfileSkills } = require("../utils/skillRefs");
+const { NSRP_FORM_VERSION } = require("../data/nsrpOptions");
+
+// A newly uploaded government ID goes back to "pending" review (revision item 2).
+const NEW_ID_REVIEW_RESET = {
+  governmentIdVerificationStatus: "pending_review",
+  governmentIdRejectionReason: null,
+  governmentIdReviewedAt: null,
+  governmentIdReviewedBy: null,
+};
 
 const PASSWORD_RESET_TTL_MINUTES = 30;
 const EMAIL_CHANGE_TTL_MINUTES = 30;
@@ -569,6 +581,11 @@ exports.login = async (req, res) => {
     // Same generic message and the same bcrypt work for an unknown and a known
     // identifier, so neither the response text nor the response time
     // discloses whether this identifier has an account.
+    // An unknown identifier locks the same way (in memory), so the lock does not show which accounts exist.
+    if (!user) {
+      const ghostMinutes = loginLock.ghostLockedMinutes(rawIdentifier);
+      if (ghostMinutes) return sendAccountLocked(res, ghostMinutes);
+    }
     const match = await bcrypt.compare(password || "", user?.password || DUMMY_PASSWORD_HASH);
     // A staff account its owner has not activated yet cannot sign in, and answers
     // exactly like a wrong password.
@@ -576,13 +593,24 @@ exports.login = async (req, res) => {
       // One database write on every failure path, real or dummy, so response
       // time does not tell "no such account" from "wrong password". Unknown
       // identifiers keep no per-account state; the IP limiter covers them.
+      // The count behind "N attempts left" comes from the same place for both, so the warning is identical too.
+      let failures;
       if (user && !match) {
         const failure = await loginLock.recordFailure(user, { req });
         if (failure && failure.locked) return sendAccountLocked(res, failure.minutes);
+        failures = failure && failure.failures;
       } else {
         await loginLock.recordFailureDummy();
+        const ghost = loginLock.recordGhostFailure(rawIdentifier);
+        if (ghost && ghost.locked) return sendAccountLocked(res, ghost.minutes);
+        failures = ghost && ghost.failures;
       }
-      return res.status(400).json({ message: "Invalid username/email or password" });
+      // From the 3rd wrong password on, say how many attempts are left before the lock.
+      const attemptsRemaining = loginLock.attemptsRemaining(failures);
+      return res.status(400).json({
+        message: "Invalid username/email or password",
+        ...(attemptsRemaining !== undefined ? { attemptsRemaining } : {}),
+      });
     }
     // Soft-deleted by a superadmin: answered before anything else happens, so a
     // deleted account triggers no lock clearing, no new-device alert and, above
@@ -2179,6 +2207,13 @@ exports.updateProfile = async (req, res) => {
     if (!preferenceCheck.ok) return res.status(400).json(preferenceCheck.error);
     Object.assign(req.body, preferenceCheck.canonical);
 
+    // NSRP Form 1 Rev 3 fields: known values only, "Others" text kept or cleared,
+    // exactly five 21st century skills. Also derives preferredOccupations from
+    // jobPreferences, so it must run before desiredJobTitle is synced below.
+    const rev3Check = guardNsrpRev3(req.body, currentUser.role);
+    if (!rev3Check.ok) return res.status(400).json(rev3Check.error);
+    Object.assign(req.body, rev3Check.canonical);
+
     // About / company description: trimmed and capped at 500 characters.
     const textCheck = await guardProfileText(req.body, userId);
     if (!textCheck.ok) return res.status(400).json(textCheck.error);
@@ -2359,6 +2394,7 @@ exports.updateProfile = async (req, res) => {
     if (storedValueOf("validIdFile")) {
       commonUpdates.validIdFile = storedValueOf("validIdFile");
       commonUpdates.governmentIdSubmittedAt = new Date();
+      Object.assign(commonUpdates, NEW_ID_REVIEW_RESET);
     }
     // Verification documents can't be silently swapped out through the
     // generic profile save while a submission is already under review —
@@ -2376,6 +2412,7 @@ exports.updateProfile = async (req, res) => {
     if (storedValueOf("supportingDocument")) {
       commonUpdates.validIdFile = storedValueOf("supportingDocument");
       commonUpdates.governmentIdSubmittedAt = new Date();
+      Object.assign(commonUpdates, NEW_ID_REVIEW_RESET);
     }
 
     const fieldRemovals = getDocumentFieldRemovals(req.body || {});
@@ -2391,6 +2428,15 @@ exports.updateProfile = async (req, res) => {
       fieldRemovals.governmentIdNumber = null;
       fieldRemovals.governmentIdTypeOther = null;
       fieldRemovals.governmentIdSubmittedAt = null;
+      fieldRemovals.governmentIdVerificationStatus = "not_submitted";
+      fieldRemovals.governmentIdRejectionReason = null;
+      fieldRemovals.governmentIdBackFile = null;
+      fieldRemovals.governmentIdNumberMasked = null;
+      fieldRemovals.governmentIdNumberHash = null;
+      fieldRemovals.governmentIdFileHashes = [];
+      fieldRemovals.governmentIdAutoCheck = { flags: [], score: null, checkedAt: null };
+      fieldRemovals.governmentIdReviewedAt = null;
+      fieldRemovals.governmentIdReviewedBy = null;
     }
     Object.assign(commonUpdates, fieldRemovals);
 
@@ -2549,7 +2595,13 @@ exports.updateProfile = async (req, res) => {
       if (allFields.passportNo !== undefined) profileData.passportNo = allFields.passportNo || null;
       if (allFields.passportExpiryDate !== undefined) profileData.passportExpiryDate = allFields.passportExpiryDate || null;
       // ==== FIX: skills saved to jobseeker profile ====
-      if (allFields.skills !== undefined) profileData.skills = parseJSON(allFields.skills, []);
+      // skills stay display labels (every old reader keeps working); skillIds holds the same skills as shared
+      // catalog ids, one per label (custom entries as "custom:<normalized label>"). See utils/skillRefs.js.
+      if (allFields.skills !== undefined) {
+        const migratedSkills = migrateProfileSkills({ skills: parseJSON(allFields.skills, []) });
+        profileData.skills = migratedSkills.skills;
+        profileData.skillIds = migratedSkills.skillIds;
+      }
       // Industry preferences
       if (allFields.preferredIndustries !== undefined) profileData.preferredIndustries = parseJSON(allFields.preferredIndustries, []);
       // Preferred work arrangement (job type / work nature) — these feed
@@ -2589,6 +2641,45 @@ exports.updateProfile = async (req, res) => {
       if (allFields.vocationalTrainings !== undefined) profileData.vocationalTrainings = parseJSON(allFields.vocationalTrainings, []);
       if (allFields.eligibilities !== undefined) profileData.eligibilities = tidyNamedList(parseJSON(allFields.eligibilities, []));
       if (allFields.professionalLicenses !== undefined) profileData.professionalLicenses = tidyNamedList(parseJSON(allFields.professionalLicenses, []));
+
+      // NSRP Form 1 Rev 3 (values already checked and tidied by guardNsrpRev3 above).
+      // pesoAssessment is staff-only and nsrpConsentAt is server-stamped, so neither is read from the body.
+      for (const field of ["activelyLookingForWork", "willingToWorkImmediately", "currentlyInSchool", "currentlyInTraining"]) {
+        if (allFields[field] !== undefined) profileData[field] = allFields[field];
+      }
+      for (const field of ["lookingDuration", "availableWhen", "awardsHonors"]) {
+        if (allFields[field] !== undefined) profileData[field] = allFields[field] || null;
+      }
+      // "Others, specify" text is stored only together with its list (the guard kept or cleared it);
+      // sent alone it would be an orphan, so it is ignored.
+      for (const [companion, list] of [["dialectOther", "dialects"], ["technicalSkillsOther", "technicalSkillsInformal"]]) {
+        if (allFields[list] !== undefined && allFields[companion] !== undefined) profileData[companion] = allFields[companion] || null;
+      }
+      for (const field of ["twentyFirstCenturySkills", "technicalSkillsInformal", "dialects", "jobPreferences"]) {
+        if (allFields[field] !== undefined) profileData[field] = allFields[field];
+      }
+      // Added languages and dialects (Work Background step). Old fields stay in step: the "Others" row and label
+      // mirror the rows, and "dialects spoken" is DERIVED from them (Speak ticked); it is never asked for.
+      if (allFields.otherLanguages !== undefined) {
+        const rows = cleanOtherLanguages(parseJSON(allFields.otherLanguages, []));
+        const mirror = legacyOthersFromRows(rows);
+        profileData.otherLanguages = rows;
+        profileData.languageOthersLabel = mirror.languageOthersLabel;
+        if (profileData.languageProficiency && typeof profileData.languageProficiency === "object") {
+          profileData.languageProficiency = { ...profileData.languageProficiency, Others: mirror.Others };
+        } else {
+          profileData["languageProficiency.Others"] = mirror.Others;
+        }
+        Object.assign(profileData, deriveDialects(rows));
+      }
+      if (allFields.languageCertifications !== undefined) {
+        const { tests, othersLabel, validityDate } = allFields.languageCertifications;
+        profileData.languageCertifications = { tests, othersLabel: othersLabel || null, validityDate: validityDate || null };
+      }
+      if (allFields.nsrpConsent === true || allFields.nsrpConsent === "true") {
+        profileData.nsrpConsentAt = new Date();
+        profileData.nsrpConsentVersion = NSRP_FORM_VERSION;
+      }
     } else if (currentUser.role === "employer") {
       profileData = {};
       if (allFields.tradeName !== undefined) profileData.tradeName = allFields.tradeName || null;

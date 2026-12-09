@@ -171,6 +171,7 @@
     "reportsAppeals": "Mga Ulat at Apela",
     "employmentJobs": "Trabaho at Empleyo",
     "employerVerification": "Beripikasyon ng Employer",
+    "idReview": "Pagsusuri ng ID",
     "jobMonitoring": "Pagmomonitor ng Trabaho",
     "systemLogs": "Sistema at mga Log",
     "auditTrail": "Audit Trail",
@@ -234,6 +235,7 @@
         "adminDashboard": "Admin Dashboard",
         "reports": "Mga Ulat at Estadistika",
         "employerVerification": "Beripikasyon ng Employer",
+        "idReview": "Pagsusuri ng ID",
         "jobMonitoring": "Pagmomonitor ng Trabaho",
         "accountRecovery": "Pagbawi ng Account",
         "userManagement": "Pamamahala ng Users",
@@ -890,7 +892,14 @@
       "mustHaves": "Ipakita lang ang mga trabahong natutugunan ko ang lahat ng kailangan",
       "hiddenCount_one": "{{count}} trabahong hindi mo lubos na natutugunan ang itinatago",
       "hiddenCount_other": "{{count}} na trabahong hindi mo lubos na natutugunan ang itinatago",
-      "showResults": "Ipakita ang resulta"
+      "showResults": "Ipakita ang resulta",
+      "sheet": {
+        "close": "Isara ang mga filter",
+        "reset": "I-reset",
+        "anyIndustry": "Alinman",
+        "selectedCount_one": "{{count}} napili",
+        "selectedCount_other": "{{count}} napili"
+      }
     },
     "industries": {
       "button": "I-filter ang industriya",
@@ -906,6 +915,30 @@
       "apply": "I-apply"
     },
     "closeMatches": "Halos tugma — kulang ng 1 requirement",
+    "pager": { "prev": "Bumalik", "next": "Susunod", "showing": "Ipinapakita ang {{from}}–{{to}} sa {{total}}" },
+    "tabs": {
+      "empty": {
+        "preferred": { "title": "Walang piling trabaho sa ngayon", "body": "Lalabas dito ang mga trabaho sa mga industriyang pinili mo. Magdagdag o magpalit ng industriya sa iyong profile." },
+        "close": { "title": "Walang halos tugma sa ngayon", "body": "Lalabas dito ang mga trabahong isang must-have lang ang kulang sa iyo." },
+        "other": { "title": "Walang ibang trabaho sa ngayon", "body": "Nasa ibang tab ang lahat ng bukas na trabaho, o walang tugma sa iyong mga filter." }
+      }
+    },
+    "nav": {
+      "label": "Mga seksyon ng trabaho",
+      "tabLabel_one": "{{label}}, {{count}} trabaho",
+      "tabLabel_other": "{{label}}, {{count}} trabaho",
+      "preferred": { "full": "Piling para sa iyo", "short": "Piling" },
+      "close": { "full": "Halos tugma", "short": "Halos tugma" },
+      "other": { "full": "Iba pang trabaho", "short": "Lahat" }
+    },
+    "sections": {
+      "preferred": { "title": "Piling trabaho para sa iyo", "subtitle": "Mga trabaho sa mga industriyang pinili mo." },
+      "close": { "title": "Halos tugma — kulang ng 1 requirement", "subtitle": "Natutugunan mo ang lahat maliban sa isang must-have." },
+      "other": { "title": "Iba pang trabaho", "subtitle": "Lahat ng iba pang bukas ngayon." },
+      "count_one": "{{count}} trabaho",
+      "count_other": "{{count}} trabaho",
+      "pagerLabel": "Mga pahina ng {{section}}"
+    },
     "pagerLabel": "Mga pahina ng resulta",
     "previous": "Nakaraan",
     "next": "Susunod"
@@ -1042,7 +1075,36 @@
       "emptyTitle": "Walang aplikante rito",
       "emptyAll": "Wala pang nag-apply sa job na ito.",
       "emptyFiltered": "Walang {{status}} na aplikante sa job na ito.",
-      "loadingRanked": "Nilo-load ang mga naka-rank na aplikante…"
+      "loadingRanked": "Nilo-load ang mga naka-rank na aplikante…",
+      "listLabel": "Iyong mga job, may bilang ng aplikante",
+      "searchPlaceholder": "Maghanap ng job...",
+      "searchLabel": "Maghanap ng job",
+      "clearSearch": "I-clear ang paghahanap",
+      "sortLabel": "I-sort ang mga job",
+      "sortAttention": "Unahin ang kailangang suriin",
+      "sortNewest": "Pinakabago muna",
+      "sortOldest": "Pinakaluma muna",
+      "sortMost": "Pinakamaraming aplikante",
+      "noMatchTitle": "Walang job na tugma sa hinahanap mo",
+      "noMatchBody": "Subukan ang ibang job title o lokasyon.",
+      "noPostingsTitle": "Wala ka pang job posting",
+      "noPostingsBody": "Mag-post ng bakante para makatanggap ng mga aplikante.",
+      "postJob": "Mag-post ng Bagong Job",
+      "noApplicantsYet": "Wala pang aplikante",
+      "statPending": "Nakabinbin",
+      "statShortlisted": "Shortlisted",
+      "statHired": "Natanggap",
+      "viewApplicants": "Tingnan ang mga aplikante",
+      "openJob": "Tingnan ang mga aplikante ng {{title}}",
+      "backToJobs": "Lahat ng job",
+      "backToJobsLabel": "Bumalik sa lahat ng job",
+      "prevJob": "Naunang job",
+      "nextJob": "Susunod na job",
+      "summary": "{{total}} kabuuan · {{shortlisted}} shortlisted · {{hired}} natanggap",
+      "notFoundTitle": "Hindi nahanap ang job",
+      "notFoundBody": "Hindi umiiral ang job posting na ito, o hindi ito sa iyo.",
+      "loadingJobs": "Nilo-load ang iyong mga job…",
+      "slotsFilledNote": "Puno na ang lahat ng slot ng job na ito, kaya sarado na ito at wala nang maaaring tanggapin."
     },
     "matchGuide": {
       "title": "Matching sa isang tingin",
@@ -1137,6 +1199,15 @@
       "daysShort_one": "{{count}} araw",
       "daysShort_other": "{{count}} araw",
       "filledOf": "{{filled}} sa {{vacancies}} ang napunan",
+      "compact": {
+        "filled": "{{filled}}/{{vacancies}} napunan",
+        "filledOf": "{{filled}} sa {{vacancies}} ang napunan",
+        "applicants_one": "{{count}} aplikante",
+        "applicants_other": "{{count}} aplikante",
+        "hired_one": "{{count}} natanggap",
+        "hired_other": "{{count}} natanggap",
+        "closeReport": "Isara ang ulat"
+      },
       "funnel": {
         "applicants": "Mga aplikante",
         "qualified": "Kwalipikado",
@@ -1316,6 +1387,20 @@
       "errorTitle": "Hindi ma-load ang profile na ito",
       "notFound": "Hindi nahanap ang profile ng user",
       "notFoundDescription": "Maaaring natanggal na ang account na ito, o mali ang link."
+    },
+    "peso": {
+      "title": "Pagtatasa ng PESO (para sa gamit ng PESO lamang)",
+      "eligibleQuestion": "Karapat-dapat ba sa mga serbisyo ng pampublikong pagtatrabaho?",
+      "othersLabel": "Tukuyin ang ibang programa",
+      "assessedBy": "Tinasa ni (nakalimbag na pangalan)",
+      "assessedOn": "Tinasa noong {{date}}",
+      "notAssessed": "Wala pang pagtatasa.",
+      "save": "I-save ang pagtatasa",
+      "saving": "Sine-save…",
+      "saved": "Na-save ang pagtatasa ng PESO.",
+      "saveError": "Hindi ma-save ang pagtatasa ng PESO.",
+      "othersRequired": "Pakitukoy ang ibang programa.",
+      "assessorRequired": "Ilagay ang nakalimbag na pangalan ng tumasa."
     },
     "accounts": {
       "unlock": "I-unlock ang sign-in",
@@ -1878,6 +1963,41 @@
     "applyNoticeBody": "Maaari kang tumingin ng mga bakanteng trabaho, pero hindi ka pa maaaring mag-apply. Maaari kang mag-apply sa SPES, ang Special Program for Employment of Students, na bukas sa edad 15 hanggang 30.",
     "applyNoticeCta": "Tingnan ang mga SPES Posting"
   },
+  "forms": {
+    "date": {
+      "formatDay": "mm/dd/yyyy",
+      "formatMonth": "mm/yyyy",
+      "openCalendar": "Buksan ang kalendaryo",
+      "invalid": "Maglagay ng totoong petsa",
+      "incomplete": "Kumpletuhin ang petsa ({{format}})",
+      "tooLate": "Masyadong huli ang petsa",
+      "tooEarly": "Masyadong maaga ang petsa",
+      "today": "Ngayon",
+      "clear": "Burahin",
+      "monthLabel": "Buwan",
+      "yearLabel": "Taon",
+      "calendarTitle": "Pumili ng petsa",
+      "monthsTitle": "Pumili ng buwan",
+      "monthsGroup": "Mga buwan",
+      "legacyHintMonth": "Nakaimbak bilang {{text}}. I-type ang buwan at taon para palitan ito.",
+      "legacyHint": "Nakaimbak bilang {{text}}. I-type ang buong petsa para palitan ito."
+    },
+    "duration": {
+      "unitLabel": "Yunit",
+      "days": "Araw",
+      "months": "Buwan",
+      "years": "Taon",
+      "required": "Maglagay ng numero mula 1 hanggang 99",
+      "invalid": "Gumamit ng buong numero mula 1 hanggang 99",
+      "legacyHint": "Dating sagot: {{text}}"
+    },
+    "chips": {
+      "none": "Wala pang napili",
+      "remove": "Alisin ang {{label}}",
+      "badgeOf": "{{count}} sa {{max}}",
+      "badgeSelected": "{{count}} napili"
+    }
+  },
   "formErrors": {
     "required": "Kailangang punan ang field na ito.",
     "requiredSelect": "Pumili ng isa.",
@@ -1885,6 +2005,14 @@
     "tooShort": "Gumamit ng hindi bababa sa {{min}} na character.",
     "tooLong": "Gumamit ng hindi hihigit sa {{max}} na character.",
     "wrongFormat": "Mukhang mali ito. Suriin ang format at subukan muli.",
+    "governmentId": {
+      "typeOther": "Tukuyin ang uri ng ID.",
+      "number": "Ilagay ang numero ng ID.",
+      "pcn": "Dapat 16 na digit ang PhilSys Card No.",
+      "front": "I-upload ang harap ng iyong ID.",
+      "consent": "Pakisang-ayunan ang abiso sa data privacy."
+    },
+    "ratingRange": "Maglagay ng rating na mula 0 hanggang 100.",
     "outOfRange": "Maglagay ng halagang mula {{min}} hanggang {{max}}.",
     "notAllowed": "Hindi pinapayagan ang halagang iyon.",
     "alreadyTaken": "Gamit na ito. Sumubok ng iba.",
@@ -1907,6 +2035,10 @@
     "phone": "Ilagay ang iyong mobile number.",
     "dateOfBirth": "Ilagay ang iyong petsa ng kapanganakan.",
     "dateOfBirthAge": "Dapat ay hindi bababa sa {{min}} taong gulang ka para magamit ang STRAM PESO.",
+    "dateOfBirthFuture": "Hindi maaaring nasa hinaharap ang petsa ng kapanganakan mo.",
+    "workHistoryFromFuture": "Hindi maaaring nasa hinaharap ang buwan ng simula.",
+    "workHistoryToBeforeFrom": "Hindi maaaring mas maaga ang buwan ng pagtatapos kaysa sa buwan ng simula.",
+    "trainingToBeforeFrom": "Hindi maaaring mas maaga ang petsa ng pagtatapos kaysa sa petsa ng simula.",
     "gender": "Piliin ang iyong kasarian.",
     "address": "Ilagay ang iyong tirahan.",
     "industries": "Pumili ng kahit isang gustong industriya.",
@@ -1924,6 +2056,18 @@
     "employmentType": "Piliin ang iyong uri ng trabaho.",
     "unemploymentReason": "Piliin ang dahilan ng pagiging walang trabaho.",
     "laidoffCountry": "Ilagay ang bansa kung saan ka natanggal sa trabaho.",
+    "twentyFirstCenturySkills": "Pumili ng {{count}} kasanayan.",
+    "lookingDuration": "Ilagay kung gaano ka na katagal naghahanap (1 hanggang 99).",
+    "technicalSkillsOther": "Tukuyin ang iba mong teknikal na kasanayan.",
+    "currentlyInSchool": "Sabihin kung kasalukuyan kang nag-aaral.",
+    "eligibilityName": "Ilagay ang pangalan ng eligibility para sa license number o petsa ng pagkawalang-bisa na ito.",
+    "languageOthersLabel": "Tukuyin ang iba pang pagsusulit sa wika.",
+    "dialectOther": "Tukuyin ang iba pang diyalekto.",
+    "activelyLookingForWork": "Sabihin kung aktibo kang naghahanap ng trabaho.",
+    "willingToWorkImmediately": "Sabihin kung handa kang magtrabaho agad.",
+    "availableWhen": "Sabihin kung kailan ka magiging available na magtrabaho.",
+    "disabilityOther": "Tukuyin ang iyong kapansanan.",
+    "nsrpConsent": "I-tick ang kahon ng sertipikasyon para matapos.",
     "submitFailed": "Hindi makumpleto ang onboarding. Pakisubukang muli."
   },
   "phoneInput": {
@@ -1944,6 +2088,83 @@
       "countryUnknown": "Pumili ng country code mula sa listahan."
     }
   },
+  "nsrp": {
+    "yes": "Oo",
+    "no": "Hindi",
+    "looking": {
+      "activeLegend": "Aktibo ka bang naghahanap ng trabaho?",
+      "duration": "Kung oo, gaano na katagal?",
+      "immediateLegend": "Handa ka bang magtrabaho kaagad?",
+      "availableWhen": "Kung hindi, kailan ka magiging available?",
+      "durationLabel": "Gaano ka na katagal naghahanap?"
+    },
+    "skills21": {
+      "legend": "21st Century Skills",
+      "hint": "Pumili ng eksaktong {{count}} kasanayang mahusay ka.",
+      "counterLabel": "{{count}} sa {{max}} kasanayan ang napili",
+      "helper": "Pumili ng {{count}} kasanayang mahusay ka",
+      "maxHint": "Maaari kang pumili ng {{count}} (alisin ang isa para magpalit)"
+    },
+    "technical": {
+      "legend": "Mga teknikal na kasanayang natutunan nang walang pormal na pagsasanay",
+      "hint": "Lagyan ng tsek ang lahat ng naaangkop.",
+      "otherLabel": "Iba pa, pakitukoy",
+      "helper": "Opsyonal. Piliin ang lahat ng naaangkop."
+    },
+    "language": {
+      "legend": "Mga sertipiko ng language test",
+      "hint": "Lagyan ng tsek ang mga language test na iyong kinuha.",
+      "othersLabel": "Iba pa, pakitukoy",
+      "validityLabel": "Bisa ng sertipikasyon"
+    },
+    "dialects": {
+      "legend": "Mga diyalektong sinasalita",
+      "otherLabel": "Iba pa, pakitukoy"
+    },
+    "jobPrefs": {
+      "legend": "Gustong trabaho at industriya",
+      "hint": "Magbigay ng hanggang tatlo, simula sa una mong pinili.",
+      "occupation": "Trabaho {{n}}",
+      "industry": "Industriya {{n}}",
+      "occupationPlaceholder": "Mag-type o pumili ng trabaho",
+      "industryPlaceholder": "Pumili ng industriya",
+      "title": "Mga Gustong Trabaho",
+      "pickHint": "Pumili ng 1 hanggang 3, simula sa una mong pinili",
+      "requiredWord": "kailangan",
+      "rank1": "Una",
+      "rank2": "Ikalawa",
+      "rank3": "Ikatlo",
+      "add": "Magdagdag ng isa pang trabaho",
+      "remove": "Alisin ang trabaho {{n}}",
+      "duplicate": "Nasa listahan mo na ang \"{{text}}\", kaya hindi ito idinagdag."
+    },
+    "consent": {
+      "title": "Sertipikasyon at awtorisasyon",
+      "text": "Pinatutunayan ko na ang lahat ng datos/impormasyong ibinigay ko sa form na ito ay totoo sa abot ng aking kaalaman. Pinahihintulutan ko rin ang DOLE na isama ang aking profile sa Skills Registry System na pinapanatili sa PhilJobNet. Nauunawaan ko na ang aking pangalan ay maaaring makita ng mga employer na may access sa Registry. Alam ko rin na hindi obligado ang DOLE na maghanap ng trabaho para sa akin."
+    },
+    "onboarding": {
+      "inSchoolLegend": "Nag-aaral ka ba ngayon?",
+      "awardsHonors": "Mga parangal / karangalang natanggap",
+      "workHistoryHint": "Idagdag ang iyong mga trabaho, pinakabago muna. Ang Rev 3 ay humihingi ng huling 10 taon.",
+      "dateFrom": "Mula (mm/yyyy)",
+      "dateTo": "Hanggang (mm/yyyy, iwanang blangko kung nagtatrabaho pa)",
+      "olderThanTenYears": "Natapos ang trabahong ito mahigit 10 taon na ang nakalipas. Maaari mo itong iwan, ngunit huling 10 taon lang ang hinihingi ng form.",
+      "inTrainingLegend": "Kasalukuyan ka bang nasa training?",
+      "completedLegend": "Natapos?",
+      "licenseNumber": "Numero ng lisensya",
+      "expiryDate": "Petsa ng pag-expire",
+      "languageSectionTitle": "Mga sertipiko sa pagsusulit ng wika",
+      "disabilityOthers": "Iba pa, tukuyin",
+      "disabilityOtherLabel": "Pakitukoy ang iyong kapansanan",
+      "lookingSectionTitle": "Paghahanap ng trabaho"
+    },
+    "profile": {
+      "permanentSameAsPresent": "Permanenteng tirahan — lagyan ng tsek kung kapareho ng Kasalukuyang Tirahan",
+      "consentRecorded": "Naitala ang pahintulot noong {{date}}",
+      "consentAgain": "Para itala muli ang iyong pahintulot, lagyan ng tsek ang kahon sa ibaba at i-save.",
+      "consentSection": "Sertipikasyon at awtorisasyon ng NSRP"
+    }
+  },
   "langTable": {
     "caption": "Kasanayan sa wika at diyalekto",
     "language": "Wika",
@@ -1954,7 +2175,16 @@
     "read": "Magbasa",
     "write": "Sumulat",
     "speak": "Magsalita",
-    "understand": "Umunawa"
+    "understand": "Umunawa",
+    "actions": "Mga aksyon",
+    "addLabel": "Magdagdag ng wika o diyalekto",
+    "choose": "Pumili ng wika o diyalekto",
+    "otherOption": "Iba pa (tukuyin)",
+    "otherPlaceholder": "Pangalan ng wika o diyalekto",
+    "add": "Idagdag",
+    "remove": "Alisin ang {{language}}",
+    "noAbility": "Pumili ng kahit isang kakayahan",
+    "duplicate": "Nasa talaan na ang {{language}}"
   },
   "profileOptions": {
     "workExperienceNotApplicable": "Hindi naaangkop",
@@ -1987,6 +2217,9 @@
       "PHONE_WEAK": "Mukhang hindi totoo ang numerong ito. Suriin at subukan muli.",
       "PHONE_COUNTRY_UNKNOWN": "Pumili ng country code mula sa listahan.",
       "ENUM_INVALID": "Hindi pinapayagan ang pagpiling iyon.",
+      "OTHER_REQUIRED": "Pakitukoy ang ibang pagpipilian.",
+      "ASSESSOR_REQUIRED": "Ilagay ang nakalimbag na pangalan ng tumasa.",
+      "TEXT_TOO_LONG": "Masyadong mahaba ang teksto.",
       "GENERIC": "May nangyaring mali. Pakisubukang muli.",
       "DOB_REQUIRED": "Ilagay ang iyong petsa ng kapanganakan.",
       "DOB_INVALID": "Maglagay ng wastong petsa ng kapanganakan.",
@@ -2697,6 +2930,8 @@
     "rowsPerPage": "Hilera bawat pahina",
     "previous": "Nakaraan",
     "next": "Susunod",
+    "previousShort": "Balik",
+    "nextShort": "Susunod",
     "page": "Pahina {{page}}",
     "showing": "Ipinapakita ang {{from}} hanggang {{to}} sa {{total}}",
     "showingWithLabel": "Ipinapakita ang {{from}} hanggang {{to}} sa {{total}} {{label}}",
@@ -2829,6 +3064,9 @@
     "rememberUsername": "Tandaan ang username ko sa device na ito",
     "clearRemembered": "Hindi ikaw? Burahin",
     "forgotUsername": "Nakalimutan ang username?",
+    "invalidCredentials": "Maling username o password.",
+    "attemptsLeft_one": "Babala: {{count}} pagtatangka na lang bago ma-lock ang iyong account nang 15 minuto.",
+    "attemptsLeft_other": "Babala: {{count}} pagtatangka na lang bago ma-lock ang iyong account nang 15 minuto.",
     "lockedMinutes": "Napakaraming maling pagtatangka. Subukan muli pagkalipas ng {{minutes}} minuto.",
     "lockedGeneric": "Maling username o password, o pansamantalang naka-lock ang account. Subukan muli mamaya, i-reset ang password, o magtanong sa PESO office."
   },

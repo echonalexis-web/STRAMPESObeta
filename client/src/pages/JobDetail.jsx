@@ -14,6 +14,7 @@ import QualificationsDisplay from "../components/QualificationsDisplay";
 import SecureFileLink from "../components/SecureFileLink";
 import ApplyModal from "../components/ApplyModal";
 import AgeApplyNotice from "../components/AgeApplyNotice";
+import { ALREADY_HIRED_MESSAGE, hasHiredApplication } from "../constants/applicationTransitions";
 import { isJobVacancyEligibleAge } from "../utils/age";
 import VacancyCard from "../components/VacancyCard";
 import MatchBreakdownPanel from "../components/MatchBreakdownPanel";
@@ -23,6 +24,7 @@ import { FaPlus, FaCheck, FaTimes, FaExclamationTriangle } from "react-icons/fa"
 import { ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { MATCH_TIER_CLASS } from "../utils/qualifications";
+import { vacancyStatusLabel } from "../utils/vacancyStatus";
 import "../styles/qualifications-editor.css";
 import "../styles/job-detail.css";
 
@@ -93,6 +95,8 @@ const STATUS_META = {
   applied:     { label: "Pending review", tone: "pending" },
   reviewed:    { label: "Reviewed",       tone: "pending" },
   shortlisted: { label: "Shortlisted",    tone: "shortlisted" },
+  interview_scheduled: { label: "Interview scheduled", tone: "shortlisted" },
+  interviewed: { label: "Interviewed",    tone: "shortlisted" },
   accepted:    { label: "Accepted",       tone: "accepted" },
   hired:       { label: "Hired",          tone: "accepted" },
   rejected:    { label: "Not selected",   tone: "rejected" },
@@ -112,6 +116,7 @@ export default function JobDetail() {
 
   const [job, setJob] = useState(null);
   const [myApplication, setMyApplication] = useState(null);
+  const [alreadyHired, setAlreadyHired] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [unavailableTitle, setUnavailableTitle] = useState("");
@@ -152,8 +157,10 @@ export default function JobDetail() {
           setMyApplication(
             appsRes.data.find((a) => String(a.vacancy?._id) === String(id)) || null
           );
+          setAlreadyHired(hasHiredApplication(appsRes.data));
         } else {
           setMyApplication(null);
+          setAlreadyHired(false);
         }
       } catch (err) {
         if (!cancelled) {
@@ -386,7 +393,9 @@ export default function JobDetail() {
   // 15-17 may view jobs but not apply: the Apply controls are replaced by a
   // notice that links to SPES. The server blocks the apply call regardless.
   const ageBlocked = isJobseeker && !hasApplied && !isJobVacancyEligibleAge(user?.dateOfBirth);
-  const showApplyForm = isJobseeker && !ageBlocked && !hasApplied && !editMode;
+  // Hired on any job: no applying to this one (the server refuses it too).
+  const hiredBlocked = isJobseeker && !hasApplied && alreadyHired;
+  const showApplyForm = isJobseeker && !ageBlocked && !hiredBlocked && !hasApplied && !editMode;
   const showStatusCard = isJobseeker && hasApplied && !editMode;
   const status = hasApplied ? statusMeta(myApplication.status) : null;
 
@@ -600,6 +609,12 @@ export default function JobDetail() {
                   ) : "None"}
                 </dd>
               </dl>
+              {myApplication.status === "rejected" && myApplication.rejectionReason && (
+                <p className="app-employer-note">
+                  <strong>Reason for rejection:</strong>{" "}
+                  {myApplication.rejectionReason === "Other" ? myApplication.rejectionReasonOther : myApplication.rejectionReason}
+                </p>
+              )}
               {myApplication.employerNote && (
                 <p className="app-employer-note"><strong>Note from employer:</strong> {myApplication.employerNote}</p>
               )}
@@ -611,6 +626,10 @@ export default function JobDetail() {
                   Withdraw
                 </button>
               </div>
+            </div>
+          ) : hiredBlocked ? (
+            <div className="apply-card">
+              <p role="status">{ALREADY_HIRED_MESSAGE}</p>
             </div>
           ) : ageBlocked ? (
             <div className="apply-card">
@@ -679,13 +698,23 @@ export default function JobDetail() {
                 <strong>{formatDate(job.applicationDeadline)}</strong>
               </div>
               <div className="job-detail-item">
-                <span className="job-detail-label">Number of Vacancies</span>
+                <span className="job-detail-label">Total Slots</span>
                 <strong>{openings}</strong>
               </div>
               <div className="job-detail-item">
                 <span className="job-detail-label">Remaining Slots</span>
                 <strong>{Number(job.remainingSlots ?? openings)}</strong>
               </div>
+              <div className="job-detail-item">
+                <span className="job-detail-label">Vacancy Status</span>
+                <strong>{vacancyStatusLabel(job)}</strong>
+              </div>
+              {user && job.approvedCount !== undefined ? (
+                <div className="job-detail-item">
+                  <span className="job-detail-label">Approved Applicants</span>
+                  <strong>{Number(job.approvedCount || 0)}</strong>
+                </div>
+              ) : null}
               {user ? (
                 <div className="job-detail-item">
                   <span className="job-detail-label">Applications</span>

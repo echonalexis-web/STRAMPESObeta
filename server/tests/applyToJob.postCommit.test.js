@@ -3,7 +3,7 @@
 // still abort the session and clean the uploads up.
 
 jest.mock("../models/JobVacancy", () => ({ findById: jest.fn(), updateOne: jest.fn() }));
-jest.mock("../models/JobApplication", () => ({ startSession: jest.fn(), findOne: jest.fn(), create: jest.fn() }));
+jest.mock("../models/JobApplication", () => ({ startSession: jest.fn(), findOne: jest.fn(), create: jest.fn(), exists: jest.fn() }));
 jest.mock("../models/User", () => ({ findById: jest.fn() }));
 jest.mock("../models/JobseekerDocument", () => ({ findOne: jest.fn() }));
 jest.mock("../services/notificationService", () => ({ createNotificationForUser: jest.fn() }));

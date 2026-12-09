@@ -22,7 +22,7 @@ describe("PreferencePills", () => {
     render(<Harness options={WORK_NATURE_OPTIONS} />);
     const group = screen.getByRole("group", { name: "Job type" });
     expect(group.tagName).toBe("FIELDSET");
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Onsite", "Remote", "Hybrid"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Hybrid", "Onsite", "Remote"]);
   });
 
   it("uses the shared job types and their display labels", () => {

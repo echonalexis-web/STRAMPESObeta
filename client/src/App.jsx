@@ -69,6 +69,7 @@ import UserModeration from "./pages/admin/UserModeration";
 import FindAccount from "./pages/admin/FindAccount";
 import UserProfileView from "./pages/admin/UserProfileView";
 import EmployerVerification from "./pages/admin/EmployerVerification";
+import IdReview from "./pages/admin/IdReview";
 import AuditTrail from "./pages/admin/AuditTrail";
 import JobMonitoring from "./pages/admin/JobMonitoring";
 import EmployerDashboard from "./pages/EmployerDashboard";
@@ -283,6 +284,7 @@ function AppRoutes() {
           <Route path="/admin/find-account" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><FindAccount /></ProtectedRoute>} />
           <Route path="/admin/users/moderation" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><UserModeration /></ProtectedRoute>} />
           <Route path="/admin/verification" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><EmployerVerification /></ProtectedRoute>} />
+          <Route path="/admin/id-review" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><IdReview /></ProtectedRoute>} />
           <Route path="/admin/job-monitoring" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><JobMonitoring /></ProtectedRoute>} />
           <Route path="/admin/spes" element={<Navigate to="/admin/spes/monitoring" replace />} />
           <Route path="/admin/spes/postings" element={<ProtectedRoute requiredRole="admin"><SpesPostingsAdmin /></ProtectedRoute>} />
@@ -294,6 +296,7 @@ function AppRoutes() {
           <Route path="/admin/users/:userId/*" element={<ProtectedRoute requiredRole={["admin", "superadmin"]}><UserProfileView /></ProtectedRoute>} />
           <Route path="/employer" element={<ProtectedRoute requiredRole="employer"><EmployerDashboard /></ProtectedRoute>} />
           <Route path="/employer-dashboard" element={<ProtectedRoute requiredRole="employer"><EmployerDashboard /></ProtectedRoute>} />
+          <Route path="/employer/applicants/*" element={<ProtectedRoute requiredRole="employer"><EmployerDashboard /></ProtectedRoute>} />
           <Route path="/employer/applicants/:userId" element={<ProtectedRoute requiredRole="employer"><ProfilePage isEmployerView /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

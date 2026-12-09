@@ -7,9 +7,9 @@
   "province": "Marinduque, Philippines",
   "summary": {
     "elementary_schools": 183,
-    "secondary_schools": 46,
-    "universities_colleges": 5,
-    "technical_vocational_schools": 5
+    "secondary_schools": 65,
+    "universities_colleges": 12,
+    "technical_vocational_schools": 11
   },
   "elementary_schools": [
     {
@@ -1402,37 +1402,37 @@
     },
     {
       "school_id": "301536",
-      "name": "Buenavista National High School",
+      "name": "Buenavista National High School - Bagacay Annex",
       "district": "Buenavista",
-      "address": "- Bagacay Annex Bagacay, Buenavista Marinduque",
+      "address": "Bagacay, Buenavista Marinduque",
       "email": "301536@deped.gov.ph"
     },
     {
       "school_id": "301535",
-      "name": "Buenavista NHS",
+      "name": "Buenavista National High School",
       "district": "Buenavista",
       "address": "Barangay Uno, Poblacion, Buenavista Marinduque",
       "email": "301535@deped.gov.ph"
     },
     {
       "school_id": "301537",
-      "name": "Buenavista NHS",
+      "name": "Buenavista National High School - Daykitin Annex",
       "district": "Buenavista",
-      "address": "- Daykitin Annex Daykitin, Buenavista Marinduque",
+      "address": "Daykitin, Buenavista Marinduque",
       "email": "301537@deped.gov.ph"
     },
     {
       "school_id": "301538",
-      "name": "Buenavista NHS",
+      "name": "Buenavista National High School - Lipata-Tungib Annex",
       "district": "Buenavista",
-      "address": "- Lipata-Tungib Annex Tungib-Lipata, Buenavista Marinduque",
+      "address": "Tungib-Lipata, Buenavista Marinduque",
       "email": "301538@deped.gov.ph"
     },
     {
       "school_id": "301539",
-      "name": "Buenavista NHS",
+      "name": "Buenavista National High School - Sihi Annex",
       "district": "Buenavista",
-      "address": "- Sihi Annex Sihi, Buenavista Marinduque",
+      "address": "Sihi, Buenavista Marinduque",
       "email": "301539@deped.gov.ph"
     },
     {
@@ -1616,6 +1616,120 @@
       "district": "Torrijos",
       "address": "Standalone Sitio Bulihan, Tigwi, Torrijos Marinduque",
       "email": "342646@deped.gov.ph"
+    },
+    {
+      "name": "Querox National High School",
+      "type": "Public",
+      "address": "Mogpog, Marinduque",
+      "notes": "Found in a separate source."
+    },
+    {
+      "name": "Romeo M. Mataac National High School",
+      "type": "Public",
+      "address": "Boac, Marinduque",
+      "notes": "Municipality unverified."
+    },
+    {
+      "name": "Don Luis Hidalgo Memorial School",
+      "type": "Public",
+      "address": "Marinduque",
+      "notes": "Junior high; municipality unverified."
+    },
+    {
+      "name": "Don Severino Lardizabal Memorial School",
+      "type": "Public",
+      "address": "Boac, Marinduque",
+      "notes": "Junior high; Boac South district."
+    },
+    {
+      "name": "Educational Systems Technological Institute (ESTI)",
+      "type": "Private",
+      "address": "Boac, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Saint Mary's College of Marinduque",
+      "type": "Private",
+      "address": "Boac, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Marinduque Victorians College",
+      "type": "Private",
+      "address": "Buenavista, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Marinduque Midwest College",
+      "type": "Private",
+      "address": "Gasan, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Marinduque Christian Academy",
+      "type": "Private",
+      "address": "Gasan, Marinduque",
+      "notes": "JHS only"
+    },
+    {
+      "name": "Marinduque Technical and Vocational Institute",
+      "type": "Private",
+      "address": "Gasan, Marinduque",
+      "notes": "JHS Grades 7-8 + SHS"
+    },
+    {
+      "name": "Marinduque Academy Inc.",
+      "type": "Private",
+      "address": "Mogpog, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Quezon-Roxas High School of Marinduque Foundation",
+      "type": "Private",
+      "address": "Mogpog, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Holy Infant Parochial School",
+      "type": "Private",
+      "address": "Santa Cruz, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Malindig Institute Foundation",
+      "type": "Private",
+      "address": "Santa Cruz, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Saint Joseph the Worker Academy of Marinduque",
+      "type": "Private",
+      "address": "Santa Cruz, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Santa Cruz Institute (Marinduque)",
+      "type": "Private",
+      "address": "Santa Cruz, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Santa Cruz Institute (Marinduque) Night HS",
+      "type": "Private",
+      "address": "Santa Cruz, Marinduque",
+      "notes": "JHS only"
+    },
+    {
+      "name": "Our Mother of Perpetual Succor Academy of Torrijos",
+      "type": "Private",
+      "address": "Torrijos, Marinduque",
+      "notes": "JHS + SHS"
+    },
+    {
+      "name": "Marcopper Schools of Marinduque",
+      "type": "Private",
+      "address": "Marinduque",
+      "notes": "JHS only; municipality unverified."
     }
   ],
   "universities_colleges": [
@@ -1653,6 +1767,36 @@
       "address": "Mogpog, Marinduque",
       "notes": "Satellite/branch campus.",
       "website": "marsu.edu.ph"
+    },
+    {
+      "name": "Saint Mary's College of Marinduque",
+      "type": "Private College / Institute"
+    },
+    {
+      "name": "Marinduque Midwest College",
+      "type": "Private College / Institute"
+    },
+    {
+      "name": "Colegio de Marinduque, Inc.",
+      "type": "Private College / Institute"
+    },
+    {
+      "name": "Educational Systems Technological Institute (ESTI)",
+      "type": "Private College / Institute"
+    },
+    {
+      "name": "Santa Cruz Institute",
+      "type": "Private College / Institute",
+      "address": "Brgy. Banahaw, Santa Cruz, Marinduque"
+    },
+    {
+      "name": "Malindig Institute Foundation",
+      "type": "Private College / Institute",
+      "address": "Santa Cruz, Marinduque"
+    },
+    {
+      "name": "Marinduque Victorians College Inc.",
+      "type": "Private College / Institute"
     }
   ],
   "technical_vocational_schools": [
@@ -1688,6 +1832,36 @@
       "type": "Public TVI (TESDA-registered)",
       "address": "Buyabod, Santa Cruz, Marinduque",
       "notes": "Public technical-vocational school; participated in TESDA quality management re-echo training."
+    },
+    {
+      "name": "AGREA Agricultural Community International Foundation",
+      "type": "Technical-Vocational Institution",
+      "address": "Brgy. Cawit, Boac, Marinduque"
+    },
+    {
+      "name": "DMDC Farm",
+      "type": "Technical-Vocational Institution",
+      "address": "Brgy. Poras, Boac, Marinduque"
+    },
+    {
+      "name": "Everbright International Academy",
+      "type": "Technical-Vocational Institution",
+      "address": "Brgy. Laylay, Boac, Marinduque"
+    },
+    {
+      "name": "Mogpog International Culinary School",
+      "type": "Technical-Vocational Institution",
+      "address": "Mogpog, Marinduque"
+    },
+    {
+      "name": "Moriones Training School",
+      "type": "Technical-Vocational Institution",
+      "address": "Mogpog, Marinduque"
+    },
+    {
+      "name": "Santa Cruz Institute",
+      "type": "Technical-Vocational Institution",
+      "address": "Brgy. Banahaw, Santa Cruz, Marinduque"
     }
   ]
 }

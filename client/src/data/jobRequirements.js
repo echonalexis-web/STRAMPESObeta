@@ -2,7 +2,7 @@
 // posting. Kept in sync with the server: education levels mirror the
 // `User.educationalAttainment` enum and `JobVacancy.minEducationLevel`.
 
-import { SKILL_CATEGORIES } from "./skills";
+import { SKILL_CATEGORIES } from "./skills.js";
 
 export const EDUCATION_LEVELS = [
   "Elementary Graduate",

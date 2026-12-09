@@ -2,6 +2,8 @@
 // Case-insensitive, ignores accents and extra spaces, matches anywhere in the label,
 // prefix matches first, at most `max` results. Pure: no component state here.
 
+import { compareLabels } from "./alphabetize.js";
+
 export const DEFAULT_MAX_SUGGESTIONS = 8;
 
 // Lower-case, strip accents (NFD marks), turn any run of whitespace into one space.
@@ -34,6 +36,9 @@ export function matchSuggestions(query, options, max = DEFAULT_MAX_SUGGESTIONS) 
       inside.push(label);
     }
   }
+  // Prefix hits first, then the rest; alphabetical inside each group.
+  prefix.sort(compareLabels);
+  inside.sort(compareLabels);
   return [...prefix, ...inside].slice(0, max);
 }
 

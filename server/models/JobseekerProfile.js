@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { getActiveValues } = require("../services/systemOptionService");
 const { EMPLOYMENT_STATUS_VALUES, EMPLOYMENT_TYPE_VALUES, UNEMPLOYMENT_REASON_VALUES } = require("../utils/enumValues");
+const { TWENTY_FIRST_CENTURY_SKILLS, TECHNICAL_SKILLS_INFORMAL, LANGUAGE_TESTS, DIALECTS, PESO_PROGRAMS } = require("../data/nsrpOptions");
 
 const jobseekerProfileSchema = new mongoose.Schema(
   {
@@ -66,8 +67,9 @@ const jobseekerProfileSchema = new mongoose.Schema(
       enum: ["Hearing", "Physical", "Speech", "Visual", "Others", "None", "Prefer not to say"],
       default: [],
     },
-    // Free text shown only when "Others" is checked above — items 14/15's
-    // "Other, please specify" fallback.
+    // "Others" is no longer offered (revision item 4) but stays in the enum above so legacy
+    // profiles that already carry it still validate; the forms drop it on the next save, and
+    // authController clears this text whenever "Others" is not in the saved list.
     disabilityOther: { type: String, default: null },
     is4psBeneficiary: { type: Boolean, default: false },
     _4psHouseholdId: { type: String, default: null },
@@ -94,10 +96,49 @@ const jobseekerProfileSchema = new mongoose.Schema(
     },
     laidoffCountry: { type: String, default: null },
 
+    // ===== NSRP Form 1 Rev 3 additions. Every field is optional; null / [] means "not answered". =====
+    // Yes/No questions: null until answered (utils/nsrpRev3Guard.js writes true/false/null).
+    activelyLookingForWork: { type: Boolean, default: null },
+    lookingDuration: { type: String, default: null },
+    willingToWorkImmediately: { type: Boolean, default: null },
+    availableWhen: { type: String, default: null },
+    currentlyInSchool: { type: Boolean, default: null },
+    awardsHonors: { type: String, default: null },
+    currentlyInTraining: { type: Boolean, default: null },
+    // Language proficiency certification (IELTS, TOEFL, ...) and its validity date.
+    languageCertifications: {
+      tests: { type: [String], enum: LANGUAGE_TESTS, default: [] },
+      othersLabel: { type: String, default: null },
+      validityDate: { type: String, default: null },
+    },
+    dialects: { type: [String], enum: DIALECTS, default: [] },
+    dialectOther: { type: String, default: null },
+    // Self-assessed: none yet, or exactly five (the guard enforces it).
+    twentyFirstCenturySkills: { type: [String], enum: TWENTY_FIRST_CENTURY_SKILLS, default: [] },
+    technicalSkillsInformal: { type: [String], enum: TECHNICAL_SKILLS_INFORMAL, default: [] },
+    technicalSkillsOther: { type: String, default: null },
+    // Certification / authorization. Stamped by the server when the jobseeker
+    // ticks the consent on the final step; never taken from the request body.
+    nsrpConsentAt: { type: Date, default: null },
+    nsrpConsentVersion: { type: String, default: null },
+    // "For use of PESO only". Staff-written; the jobseeker save path ignores it.
+    pesoAssessment: {
+      eligibleFor: { type: [String], enum: PESO_PROGRAMS, default: [] },
+      othersLabel: { type: String, default: null },
+      assessedBy: { type: String, default: null },
+      assessedAt: { type: Date, default: null },
+    },
+
     // ===== NEW: Skills & Preferences for semantic matching =====
     skills: {
       type: [String],
       default: [],
+    },
+    // The same skills as shared catalog ids (utils/skillCatalog.js), one per entry of `skills`; custom entries are
+    // "custom:<normalized label>". `skills` stays the display labels so every older reader keeps working.
+    skillIds: {
+      type: [String],
+      default: undefined,
     },
     preferredIndustries: {
       type: [String],
@@ -162,6 +203,22 @@ const jobseekerProfileSchema = new mongoose.Schema(
         message: "You can list a maximum of 3 overseas work locations.",
       },
     },
+    // Rev 3 "Preferred occupation and industry": up to three rows. The save path derives
+    // preferredOccupations from the occupations here, so matching reads the same data as before.
+    jobPreferences: {
+      type: [
+        {
+          occupation: { type: String, default: "" },
+          industry: { type: String, default: "" },
+          _id: false,
+        },
+      ],
+      default: [],
+      validate: {
+        validator: (v) => v.length <= 3,
+        message: "You can list a maximum of 3 job preferences.",
+      },
+    },
     expectedSalaryMin: { type: Number, default: null },
     expectedSalaryMax: { type: Number, default: null },
 
@@ -193,6 +250,20 @@ const jobseekerProfileSchema = new mongoose.Schema(
       },
     },
     languageOthersLabel: { type: String, default: null },
+    // Added languages and dialects, one row each. `default: undefined` on purpose: an absent field means
+    // "not migrated yet" (see utils/languageRows.js migrateLegacyLanguages). The Others row, languageOthersLabel
+    // and dialects/dialectOther are kept in step on save for old readers and the NSRP export.
+    otherLanguages: {
+      type: [{
+        name: { type: String, required: true, maxlength: 60 },
+        read: { type: Boolean, default: false },
+        write: { type: Boolean, default: false },
+        speak: { type: Boolean, default: false },
+        understand: { type: Boolean, default: false },
+        _id: false,
+      }],
+      default: undefined,
+    },
 
     // ===== Work History detail (NSRP Form 1, Section VII) — supplements `workExperience` bucket on User =====
     workHistory: {
@@ -203,7 +274,12 @@ const jobseekerProfileSchema = new mongoose.Schema(
           position: { type: String, default: "" },
           dateFrom: { type: String, default: "" },
           dateTo: { type: String, default: "" },
+          // Employment type (Contractual / Part-time / Permanent / Probationary).
           status: { type: String, default: "" },
+          // Revision item 10: industry (picked or typed), main duties and skills used.
+          industry: { type: String, default: "", maxlength: 120 },
+          responsibilities: { type: String, default: "", maxlength: 1000 },
+          relevantSkills: { type: String, default: "", maxlength: 300 },
           _id: false,
         },
       ],
@@ -220,6 +296,8 @@ const jobseekerProfileSchema = new mongoose.Schema(
           durationFrom: { type: String, default: "" },
           durationTo: { type: String, default: "" },
           certificate: { type: String, default: "" },
+          // Rev 3 "Completed" column; null when not answered.
+          completed: { type: Boolean, default: null },
           _id: false,
         },
       ],
@@ -233,6 +311,9 @@ const jobseekerProfileSchema = new mongoose.Schema(
           name: { type: String, default: "" },
           rating: { type: String, default: "" },
           examDate: { type: String, default: "" },
+          // Rev 3 adds the license number and its expiry date to each eligibility row.
+          licenseNumber: { type: String, default: "" },
+          expiryDate: { type: String, default: "" },
           _id: false,
         },
       ],

@@ -723,8 +723,20 @@
 
 @media (max-width: 768px) {
   .jobboard-container {
-    padding: 88px 16px 24px;
+    /* No top clearance of its own: on phones the dashboard top bar's spacer already clears the fixed
+       header (dashboard-topbar.css), so adding more here only left a blank band above the hero. */
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    /* It had min-height 100vh (a whole screen on top of the header offset) and its own #f5f7fa background, which
+       showed as a seam against the page background. Now it fills exactly the screen below the header, on the
+       page background, and the empty state grows so the pager sits at the bottom. */
+    min-height: calc(100dvh - var(--ds-topbar-h, 76px));
+    background: transparent;
+    display: flex;
+    flex-direction: column;
   }
+  .ya-page .jobboard-content { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .ya-page .jobboard-content > .ds-state { flex: 1 0 auto; justify-content: center; }
+  .ya-page .applications-list { margin-bottom: 0; gap: 10px; }
 
   .jobboard-hero {
     padding: 32px 20px;
@@ -1810,18 +1822,69 @@ button:disabled,
   .jb-cell > .vac-card > .vac-footer { grid-column: 1 / -1; grid-row: 4; align-self: end; }
 }
 
-.jb-close-matches {
+/* Sections: Preferred for you / Close matches / All other jobs. Each has its own pager;
+   the heading keeps clear of the sticky top bar when a pager scrolls back to it. */
+.jb-section {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-3);
-  margin-bottom: var(--ds-space-2);
+  margin-bottom: var(--ds-space-4);
 }
-.jb .jb-close-matches__heading {
+.jb-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--ds-space-3);
+  row-gap: var(--ds-space-1);
+  scroll-margin-top: calc(var(--ds-topbar-h, 76px) + var(--ds-space-4, 16px));
+}
+.jb-section,
+.jb-section__title { scroll-margin-top: calc(var(--ds-topbar-h, 76px) + var(--ds-space-4, 16px)); }
+.jb .jb-section__title:focus { outline: none; }
+.jb .jb-section__title:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 4px; border-radius: var(--ds-radius-sm); }
+/* Room for the floating section nav so it never covers the last cards or the pager. */
+/* While the tab pill is shown, the page ends one pill (56px) + its offset (16px) + 8px of air
+   below the content. This replaces the other bottom reserves, which used to stack on top of it
+   (page padding, .jb-main padding, section margin) and left a ~200px blank band. */
+.jb.jb--has-jumpnav {
+  min-height: 0;
+  padding-block-end: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+/* Phones: the docked tab bar (68px + safe area) is the only thing the page makes room for. */
+.jb.jb--has-docked-bar {
+  min-height: 0;
+  padding-block-end: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+.jb--has-jumpnav .jb-main,
+.jb--has-docked-bar .jb-main { padding-bottom: 0; }
+.jb--has-jumpnav .jb-tabpanel > .jb-section,
+.jb--has-docked-bar .jb-tabpanel > .jb-section { margin-bottom: 0; }
+.jb .jb-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
   margin: 0;
   font-family: var(--ds-font-display);
   font-size: var(--ds-text-lg);
   font-weight: 800;
   color: var(--ds-text);
+}
+.jb-section__star { color: var(--ds-gold); fill: currentColor; flex-shrink: 0; }
+.jb-section__count {
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  color: var(--ds-muted);
+}
+.jb-section__subtitle {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: var(--ds-muted);
+}
+/* Subtle gold accent, same gold as the Preferred card border and badge. */
+.jb-section--preferred .jb-section__head {
+  padding-left: var(--ds-space-3);
+  border-left: 3px solid var(--ds-gold);
 }
 
 /* Empty + error */
@@ -1835,34 +1898,11 @@ button:disabled,
 .jb-sk-line--sm { width: 40%; }
 .jb-sk-btn { height: 44px; margin-top: auto; border-radius: var(--ds-radius-md); }
 
-/* Pager: Previous/Next stack under the label on narrow screens */
-.jb-pager {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--ds-space-3);
-  align-items: center;
-  margin-top: var(--ds-space-2);
-}
-.jb-pager__info {
-  grid-row: 1;
-  grid-column: 1 / -1;
-  text-align: center;
-  font-size: var(--ds-text-sm);
-  font-weight: 700;
-  color: var(--ds-muted);
-}
-.jb-pager .ds-btn { width: 100%; grid-row: 2; }
-
 @media (min-width: 480px) {
   
   .jb .jb-hero__text h1 { font-size: var(--ds-text-2xl); }
   .jb-note { flex-direction: row; align-items: center; justify-content: space-between; }
   .jb-note .ds-btn { flex-shrink: 0; }
-  .jb-pager { grid-template-columns: auto auto auto; justify-content: center; }
-  .jb-pager__info { grid-row: 1; grid-column: 2; min-width: 120px; }
-  .jb-pager .ds-btn { grid-row: 1; width: auto; }
-  .jb-pager .ds-btn:first-child { grid-column: 1; }
-  .jb-pager .ds-btn:last-child { grid-column: 3; }
 }
 
 @media (min-width: 768px) {
@@ -1872,7 +1912,7 @@ button:disabled,
   
   
   .jb-list { --jb-gap: var(--ds-space-5); }
-  .jb .jb-close-matches__heading { font-size: var(--ds-text-xl); }
+  .jb .jb-section__title { font-size: var(--ds-text-xl); }
 }
 
 @media (min-width: 1440px) {
@@ -1896,7 +1936,6 @@ button:disabled,
   min-width: 0;
 }
 
-.jb .jb-pager .ds-btn { border-radius: var(--ds-radius-btn); }
 .jb .jb-note { border-radius: var(--ds-radius-md); }
 
 @media (min-width: 768px) {
@@ -2155,6 +2194,14 @@ button:disabled,
   .jb-main {
     padding-bottom: calc(var(--ds-space-6, 24px) + 72px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* Wide screens: the 1200px content column leaves at least 100px free on each side, so the
+   fixed help and chat buttons (right edge) never sit over the list or the pager. The
+   clearance above is not needed there and only leaves an empty band under the pager. */
+@media (min-width: 1400px) {
+  .jb-main { padding-bottom: 0; }
+  .jb { padding-block-end: var(--ds-space-4); }
 }
 
 /* A new search keeps the current cards in place and dims them while it runs. */

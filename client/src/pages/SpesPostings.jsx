@@ -53,7 +53,7 @@ export default function SpesPostings() {
 
   const openPosting = (id) => navigate(`/spes/postings/${id}`);
   const listRef = useRef(null);
-  const pager = usePagination(visible, { resetKey: `${tab}|${search}` });
+  const pager = usePagination(visible, { resetKey: `${tab}|${search}`, phonePageSize: 8 });
   const featured = !loading && !error ? pager.pageItems[0] : null;
   const rest = featured ? pager.pageItems.slice(1) : [];
 

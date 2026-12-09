@@ -1,7 +1,9 @@
 const JobVacancy = require("../models/JobVacancy");
 const { cleanHiringManagerName } = require("../utils/hiringManager");
 const JobApplication = require("../models/JobApplication");
-const { setApplicationStatus } = require("../services/applicationStatusService");
+const { setApplicationStatus, saveStatusChange, hasActiveHire } = require("../services/applicationStatusService");
+const { withdrawOthersAfterHire } = require("../services/hireFollowUpService");
+const { TRANSITIONS, canonicalStatus, transitionError } = require("../data/applicationTransitions");
 const Message = require("../models/Message");
 const { ensureConversationBetweenUsers } = require("./messageController");
 const JobseekerProfile = require("../models/JobseekerProfile");
@@ -17,6 +19,36 @@ const { sendError } = require("../utils/sendError");
 const { resolveRelationship, projectJobseeker, projectApplicant } = require("../services/profileProjection");
 const { resolveCover } = require("../services/bannerTemplateService");
 const archivedJobs = require("../services/archivedJobsService");
+const { fillState, closeJobIfFilled } = require("../services/jobFillService");
+const { parseEnd, recordEnd, syncProfile } = require("../services/employmentEndService");
+const { END_REASON_LABELS } = require("../data/employmentEnd");
+const { HIRED_VALUES: HIRED_STATUS_VALUES } = require("../data/applicationTransitions");
+const { REJECTION_REASONS, NO_SHOW_REASON, resolveReason } = require("../data/applicationReasons");
+
+// Applies the optional rejection reason from a status-update body to an application.
+// Leaving "rejected" clears it. Returns an error message, or null when fine.
+const applyRejectionReason = (application, status, body = {}) => {
+  if (status !== "rejected") {
+    application.rejectionReason = "";
+    application.rejectionReasonOther = "";
+    return null;
+  }
+  // No reason in the request (e.g. only the note was edited): keep what is stored.
+  if (body.rejectionReason === undefined) return null;
+  const result = resolveReason(REJECTION_REASONS, body.rejectionReason, body.rejectionReasonOther);
+  if (!result.ok) return result.message;
+  application.rejectionReason = result.reason;
+  application.rejectionReasonOther = result.reasonOther;
+  return null;
+};
+
+// "Position already filled" (or the free text for Other) as a short sentence for notifications.
+const describeRejection = (application) => {
+  const reason = application.rejectionReason === "Other"
+    ? application.rejectionReasonOther
+    : application.rejectionReason;
+  return reason ? ` Reason: ${reason}.` : "";
+};
 
 // Fields an applicant list may populate. Resume, resume file, ID file and the
 // whole JobseekerProfile are NOT part of an application list: the application
@@ -57,6 +89,18 @@ const getUserId = (req) => req.user._id || req.user.id;
 // documents) past which an application is closed — scheduling or
 // rescheduling an interview no longer makes sense.
 const CLOSED_APPLICATION_STATUSES = ["rejected", "Rejected", "hired", "Accepted", "withdrawn"];
+
+// An application can be given an interview only while it is shortlisted (first interview) or already
+// has one scheduled (reschedule). Scheduling moves a shortlisted application to interview_scheduled.
+const SCHEDULABLE_STATUSES = ["shortlisted", "interview_scheduled"];
+const canScheduleInterview = (application) => SCHEDULABLE_STATUSES.includes(canonicalStatus(application.status));
+// True once the scheduled interview time is behind us.
+const interviewHasPassed = (application) => {
+  const at = application.interview?.scheduledAt;
+  return Boolean(at) && new Date(at) <= new Date();
+};
+// "interview_scheduled" reads as "interview scheduled" in messages to the applicant.
+const statusWords = (status) => String(status).replace(/_/g, " ");
 
 const autoCloseOverdueJobsForEmployer = async (employerId, io = null) => {
   const now = new Date();
@@ -189,8 +233,11 @@ const applyInactivityAutoCloseForEmployer = async (employerId, io = null) => {
 // Helper to format qualifications for response
 const formatQualifications = (qualifications) => {
   if (!qualifications || !Array.isArray(qualifications)) return [];
-  return qualifications
+  // Read-time fallback: a posting saved before the skills catalog has no skillId yet; it gets one here
+  // (value stays the display label, now the catalog label when the skill is in the catalog).
+  return stampQualifications(qualifications
     .filter(q => q && q.value)
+    .map(q => (typeof q.toObject === "function" ? q.toObject() : q)))
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 };
 
@@ -198,10 +245,14 @@ const formatQualifications = (qualifications) => {
 // — enforced here too so the limit can't be bypassed by calling the API directly.
 const MAX_SKILL_QUALIFICATIONS = 8;
 const { normalizeQualificationList } = require("../utils/qualificationRules");
+const { stampQualifications } = require("../utils/skillRefs");
 
 // Upper bound for bulk status/interview requests: well above any one job's
 // realistic applicant list, low enough that one call can't run a giant $in.
 const MAX_BULK_APPLICATIONS = 500;
+// Hiring someone who already holds a hire elsewhere (their other applications are withdrawn when they are hired,
+// so this only catches a race or old data).
+const ALREADY_HIRED_ELSEWHERE = { code: "ALREADY_HIRED_ELSEWHERE", message: "This applicant is already hired for another job." };
 
 const isSkillQualification = (q) => {
   const type = String(q?.type || "").trim().toLowerCase();
@@ -429,7 +480,7 @@ exports.createJob = async (req, res) => {
 
     // Set order if not provided
     // Personal skills are always preferred (utils/qualificationRules.js).
-    const processedQualifications = normalizeQualificationList(parsedQualifications).map((q, index) => ({
+    const processedQualifications = stampQualifications(normalizeQualificationList(parsedQualifications)).map((q, index) => ({
       ...q,
       order: q.order !== undefined ? q.order : index,
     }));
@@ -514,7 +565,7 @@ const applyJobUpdate = async (req, res, job, actorRole, action) => {
       return res.status(400).json({ message: `You can add up to ${MAX_SKILL_QUALIFICATIONS} skills` });
     }
 
-    parsedQualifications = normalizeQualificationList(parsedQualifications).map((q, index) => ({
+    parsedQualifications = stampQualifications(normalizeQualificationList(parsedQualifications)).map((q, index) => ({
       ...q,
       order: q.order !== undefined ? q.order : index,
     }));
@@ -735,11 +786,16 @@ exports.updateApplicationStatus = async (req, res) => {
   try {
     const employerId = String(getUserId(req));
     const { applicationId } = req.params;
-    const { status, employerNote } = req.body;
+    const { status, employerNote, expectedStatus } = req.body;
 
-    const allowed = ["pending", "under_review", "shortlisted", "approved", "rejected", "hired"];
+    // Only the statuses of the flow (see data/applicationTransitions.js). The status the page showed must
+    // come with the request, so a change made from a stale page can be refused.
+    const allowed = Object.keys(TRANSITIONS);
     if (!allowed.includes(status)) {
       return res.status(400).json({ message: "Invalid status" });
+    }
+    if (typeof expectedStatus !== "string" || !expectedStatus.trim()) {
+      return res.status(400).json({ code: "EXPECTED_STATUS_REQUIRED", message: "expectedStatus is required." });
     }
 
     const application = await JobApplication.findById(applicationId)
@@ -753,16 +809,59 @@ exports.updateApplicationStatus = async (req, res) => {
       return res.status(403).json({ message: "You can only update applications for your own jobs" });
     }
 
-    setApplicationStatus(application, status);
+    const previousStatus = application.status;
+    const current = canonicalStatus(previousStatus);
+    if (canonicalStatus(expectedStatus) !== current) {
+      return res.status(409).json({
+        code: "STATUS_CONFLICT",
+        currentStatus: current,
+        message: `This application is now ${current}; it was changed since you opened it. Refresh and try again.`,
+      });
+    }
+    // The same status again is only a note edit (no move, no message to the applicant).
+    const noteOnly = status === current;
+    if (noteOnly && typeof employerNote !== "string") {
+      return res.status(409).json({ code: "INVALID_TRANSITION", message: `This application is already ${current}.` });
+    }
+    if (!noteOnly) {
+      const problem = transitionError(previousStatus, status);
+      if (problem) return res.status(409).json(problem);
+      if (status === "interview_scheduled") {
+        return res.status(409).json({ code: "USE_SCHEDULE_INTERVIEW", message: "Schedule an interview to move this applicant to Interview scheduled." });
+      }
+      if (status === "interviewed" && !interviewHasPassed(application)) {
+        return res.status(409).json({ code: "INTERVIEW_NOT_HELD", message: "The interview has not happened yet. Mark the applicant as interviewed after the scheduled time." });
+      }
+    }
+    if (!noteOnly && status === "hired") {
+      if (await hasActiveHire(application.applicant?._id || application.applicant, application._id)) {
+        return res.status(409).json(ALREADY_HIRED_ELSEWHERE);
+      }
+      const state = await fillState(application.vacancy._id);
+      if (state.full) {
+        return res.status(409).json({ code: "SLOTS_FULL", message: `All ${state.slots} slot${state.slots === 1 ? "" : "s"} of this job are already filled.` });
+      }
+    }
+
+    if (!noteOnly) {
+      const reasonError = applyRejectionReason(application, status, req.body);
+      if (reasonError) {
+        return res.status(400).json({ message: reasonError });
+      }
+      setApplicationStatus(application, status);
+    }
     if (typeof employerNote === "string") {
       application.employerNote = employerNote;
     }
 
-    await application.save();
+    if (!(await saveStatusChange(application, previousStatus))) {
+      return res.status(409).json({ code: "STATUS_CONFLICT", message: "This application was changed by someone else. Refresh and try again." });
+    }
 
     const STATUS_AUDIT_ACTIONS = {
       under_review: "employer.application.under_review",
       shortlisted: "employer.application.shortlisted",
+      interviewed: "employer.application.interviewed",
       approved: "employer.application.approved",
       rejected: "employer.application.rejected",
       hired: "employer.application.hired",
@@ -772,6 +871,7 @@ exports.updateApplicationStatus = async (req, res) => {
     // not turn this into a 500 (the employer would retry a change that
     // already happened and the applicant could be notified twice).
     const postCommitCtx = { req, resourceType: "application", resourceId: application._id };
+    if (!noteOnly) {
     await runPostCommit("application_status.audit", postCommitCtx, () => logAuditEvent({
       req,
       actorId: employerId,
@@ -784,18 +884,26 @@ exports.updateApplicationStatus = async (req, res) => {
     }));
 
     const io = req.app.get("io");
+    if (!noteOnly && status === "hired") {
+      await runPostCommit("application_status.close_if_filled", postCommitCtx, () => closeJobIfFilled(application.vacancy._id, io));
+      // The applicant has a job now: their other open applications are withdrawn and everyone is told.
+      await runPostCommit("application_status.withdraw_others", postCommitCtx, () =>
+        withdrawOthersAfterHire({ hired: application, actorId: employerId, io, req })
+      );
+    }
     await runPostCommit("application_status.notify_applicant", postCommitCtx, () => createNotificationForUser({
       recipientId: application.applicant?._id,
       actorId: employerId,
       type: "application_status",
       title: "Application status updated",
-      message: `Your application for ${application.vacancy?.title || "this job"} is now ${status}.`,
+      message: `Your application for ${application.vacancy?.title || "this job"} is now ${statusWords(status)}.${status === "rejected" ? describeRejection(application) : ""}`,
       relatedEntityType: "application",
       relatedEntityId: application._id,
       actionUrl: "/dashboard",
       metadata: {
         status,
         jobTitle: application.vacancy?.title || null,
+        ...(status === "rejected" && application.rejectionReason ? { reason: application.rejectionReason } : {}),
       },
       io,
       preferenceKey: "notifyApplicationUpdate",
@@ -855,6 +963,8 @@ exports.updateApplicationStatus = async (req, res) => {
       });
     }
 
+    }
+
     // Refetch with full details and profile
     const updatedApplication = await JobApplication.findById(applicationId)
       .populate("applicant", APPLICANT_POPULATE_FIELDS)
@@ -898,15 +1008,24 @@ const validateInterviewPayload = ({ scheduledAt, mode, location }) => {
 const applyInterviewSchedule = async (application, employerId, { scheduledAt, mode, location, notes }, io) => {
   const isReschedule = Boolean(application.interview?.scheduledAt);
 
-  application.interview = {
+  const interview = {
     scheduledAt: new Date(scheduledAt),
     mode,
     location: location.trim(),
     notes: typeof notes === "string" ? notes.trim() : "",
     scheduledBy: employerId,
     updatedAt: new Date(),
+    noShow: false,
   };
-  await application.save();
+  const previousStatus = application.status;
+  application.interview = interview;
+  if (canonicalStatus(previousStatus) === "shortlisted") {
+    // The first interview moves the application on; the guard keeps two employers from both doing it.
+    setApplicationStatus(application, "interview_scheduled");
+    if (!(await saveStatusChange(application, previousStatus, { interview }))) return null;
+  } else {
+    await application.save();
+  }
 
   // Interview is saved; the notification and auto-message below are
   // best-effort so a failure there cannot report the scheduling as failed.
@@ -993,8 +1112,14 @@ exports.scheduleInterview = async (req, res) => {
         message: `Cannot schedule an interview — this application is already ${application.status.toLowerCase()}`,
       });
     }
+    if (!canScheduleInterview(application)) {
+      return res.status(409).json({ code: "INVALID_TRANSITION", message: "Only shortlisted applicants can be scheduled for an interview." });
+    }
 
-    await applyInterviewSchedule(application, employerId, req.body, req.app.get("io"));
+    const saved = await applyInterviewSchedule(application, employerId, req.body, req.app.get("io"));
+    if (!saved) {
+      return res.status(409).json({ code: "STATUS_CONFLICT", message: "This application was changed by someone else. Refresh and try again." });
+    }
 
     return res.json(application);
   } catch (error) {
@@ -1035,20 +1160,20 @@ exports.bulkScheduleInterview = async (req, res) => {
     }
 
     const validApplications = ownedApplications.filter(
-      (app) => !CLOSED_APPLICATION_STATUSES.includes(app.status)
+      (app) => !CLOSED_APPLICATION_STATUSES.includes(app.status) && canScheduleInterview(app)
     );
-    const skipped = ownedApplications.length - validApplications.length;
 
     if (validApplications.length === 0) {
-      return res.status(400).json({ message: "All selected applicants are already hired or rejected" });
+      return res.status(400).json({ message: "Only shortlisted applicants can be scheduled for an interview." });
     }
 
     const io = req.app.get("io");
-    await Promise.all(
+    const results = await Promise.all(
       validApplications.map((application) => applyInterviewSchedule(application, employerId, req.body, io))
     );
+    const updated = results.filter(Boolean).length;
 
-    return res.json({ updated: validApplications.length, skipped });
+    return res.json({ updated, skipped: ownedApplications.length - updated });
   } catch (error) {
     return res.status(500).json({ message: "Failed to schedule interviews" });
   }
@@ -1060,6 +1185,132 @@ exports.bulkScheduleInterview = async (req, res) => {
 // action (never a background job): there's no way for the system to know
 // on its own whether someone actually showed up.
 // ---------------------------------------------------------------------
+// PUT /employer/applications/:applicationId/under-review
+// Called when the employer opens a pending application to review it. The first call moves it to
+// "under_review" and tells the applicant; every later call (and any application that is no longer pending)
+// changes nothing. The guarded save means two tabs opening it at once still move it only once.
+exports.markUnderReview = async (req, res) => {
+  try {
+    const employerId = String(getUserId(req));
+    const application = await JobApplication.findById(req.params.applicationId)
+      .populate("vacancy", "title employer")
+      .populate("applicant", "name");
+    if (!application) return res.status(404).json({ message: "Application not found" });
+    if (!application.vacancy || String(application.vacancy.employer) !== employerId) {
+      return res.status(403).json({ message: "You can only update applications for your own jobs" });
+    }
+
+    const previousStatus = application.status;
+    if (canonicalStatus(previousStatus) !== "pending") {
+      return res.json({ changed: false, status: canonicalStatus(previousStatus) });
+    }
+    setApplicationStatus(application, "under_review");
+    if (!(await saveStatusChange(application, previousStatus))) {
+      // Someone moved it first (a second tab, or another action): nothing to do.
+      return res.json({ changed: false, status: "under_review" });
+    }
+
+    const io = req.app.get("io");
+    const ctx = { req, resourceType: "application", resourceId: application._id };
+    const title = application.vacancy?.title || "this job";
+    await runPostCommit("under_review.notify_applicant", ctx, () =>
+      createNotificationForUser({
+        recipientId: application.applicant?._id || application.applicant,
+        actorId: employerId,
+        type: "application_status",
+        title: "Application under review",
+        message: `Your application for ${title} is now under review.`,
+        relatedEntityType: "application",
+        relatedEntityId: application._id,
+        actionUrl: "/applications",
+        metadata: { status: "under_review", jobTitle: title },
+        io,
+        preferenceKey: "notifyApplicationUpdate",
+      })
+    );
+    await runPostCommit("under_review.audit", ctx, () =>
+      logAuditEvent({
+        req,
+        actorId: employerId,
+        actorRole: "employer",
+        action: "employer.application.under_review",
+        targetType: "application",
+        targetId: String(application._id),
+        severity: "info",
+        metadata: { status: "under_review", jobTitle: title },
+      })
+    );
+    return res.json({ changed: true, status: "under_review" });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to update the application" });
+  }
+};
+
+// PUT /employer/applications/:applicationId/end-employment  (a hire resigned, was terminated, ...)
+// The application stays "hired"; it gets an end date and a reason. The vacancy's slot is free again and the
+// applicant can apply to other jobs.
+exports.endEmployment = async (req, res) => {
+  try {
+    const employerId = String(getUserId(req));
+    const application = await JobApplication.findById(req.params.applicationId)
+      .populate("vacancy", "title employer")
+      .populate("applicant", "name");
+    if (!application) return res.status(404).json({ message: "Application not found" });
+    if (!application.vacancy || String(application.vacancy.employer) !== employerId) {
+      return res.status(403).json({ message: "You can only update applications for your own jobs" });
+    }
+    if (!HIRED_STATUS_VALUES.includes(application.status)) {
+      return res.status(409).json({ code: "NOT_HIRED", message: "Only a hired applicant's employment can be ended." });
+    }
+    if (application.employmentEndedAt) {
+      return res.status(409).json({ code: "ALREADY_ENDED", message: "This employment is already marked as ended." });
+    }
+    const parsed = parseEnd(req.body, application.hiredAt);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+    if (!(await recordEnd(application._id, { by: "employer", ...parsed }))) {
+      return res.status(409).json({ code: "ALREADY_ENDED", message: "This employment is already marked as ended." });
+    }
+
+    // Saved. The rest is best-effort.
+    const applicantId = application.applicant?._id || application.applicant;
+    const ctx = { req, resourceType: "application", resourceId: application._id };
+    const title = application.vacancy?.title || "this job";
+    await runPostCommit("employment_end.profile", ctx, () => syncProfile(applicantId, application._id, parsed.reason));
+    await runPostCommit("employment_end.notify_applicant", ctx, () =>
+      createNotificationForUser({
+        recipientId: applicantId,
+        actorId: employerId,
+        type: "application_status",
+        title: "Employment ended",
+        message: `Your employment as "${title}" was marked as ended. You can apply to other jobs again.`,
+        relatedEntityType: "application",
+        relatedEntityId: application._id,
+        actionUrl: "/jobs",
+        metadata: { endedBy: "employer" },
+        io: req.app.get("io"),
+        preferenceKey: "notifyApplicationUpdate",
+      })
+    );
+    await runPostCommit("employment_end.audit", ctx, () =>
+      logAuditEvent({
+        req,
+        actorId: employerId,
+        actorRole: "employer",
+        action: "employer.application.employment_ended",
+        targetType: "application",
+        targetId: String(application._id),
+        severity: "warning",
+        metadata: { reason: parsed.reason, reasonText: END_REASON_LABELS[parsed.reason], jobTitle: title },
+      })
+    );
+
+    return res.json({ message: "Employment marked as ended.", employmentEndedAt: parsed.endedAt, employmentEndReason: parsed.reason });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to end employment" });
+  }
+};
+
 exports.markInterviewNoShow = async (req, res) => {
   try {
     const employerId = String(getUserId(req));
@@ -1080,14 +1331,22 @@ exports.markInterviewNoShow = async (req, res) => {
     if (new Date(application.interview.scheduledAt) > new Date()) {
       return res.status(400).json({ message: "The scheduled interview hasn't happened yet" });
     }
-    if (["rejected", "hired"].includes(application.status)) {
-      return res.status(400).json({ message: `This application is already ${application.status}` });
+    const problem = transitionError(application.status, "rejected");
+    if (problem) return res.status(409).json(problem);
+    // A no-show belongs to an interview that is still scheduled: after it is marked interviewed the applicant came.
+    if (canonicalStatus(application.status) !== "interview_scheduled") {
+      return res.status(400).json({ message: "This applicant has no scheduled interview" });
     }
 
+    const previousStatus = application.status;
     setApplicationStatus(application, "rejected");
+    application.rejectionReason = NO_SHOW_REASON;
+    application.rejectionReasonOther = "";
     application.interview.noShow = true;
     application.interview.updatedAt = new Date();
-    await application.save();
+    if (!(await saveStatusChange(application, previousStatus, { "interview.noShow": true, "interview.updatedAt": application.interview.updatedAt }))) {
+      return res.status(409).json({ code: "STATUS_CONFLICT", message: "This application was changed by someone else. Refresh and try again." });
+    }
 
     const io = req.app.get("io");
     const applicantName = application.applicant?.name || "there";
@@ -1161,7 +1420,7 @@ exports.getEmployerStats = async (req, res) => {
       }),
       JobApplication.countDocuments({
         vacancy: { $in: jobIds },
-        status: "shortlisted",
+        status: { $in: ["shortlisted", "interview_scheduled", "interviewed"] },
       }),
       JobApplication.countDocuments({
         vacancy: { $in: jobIds },
@@ -1191,7 +1450,7 @@ exports.getEmployerStats = async (req, res) => {
 exports.bulkUpdateApplicationStatuses = async (req, res) => {
   try {
     const employerId = String(getUserId(req));
-    const { applicationIds, status, employerNote } = req.body;
+    const { applicationIds, status, employerNote, expectedStatuses } = req.body;
 
     if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
       return res.status(400).json({ message: "applicationIds must be a non-empty array" });
@@ -1200,9 +1459,15 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
       return res.status(400).json({ message: `You can update at most ${MAX_BULK_APPLICATIONS} applications at once` });
     }
 
-    const allowed = ["pending", "under_review", "shortlisted", "approved", "rejected", "hired"];
+    // A bulk move is a real move: only the target statuses of the flow (see data/applicationTransitions.js).
+    // "under_review" is never picked: it is set by opening an application (markUnderReview), not by a bulk move.
+    // Neither is "interview_scheduled" (set by scheduling) or "interviewed" (needs each interview time checked).
+    const allowed = Object.keys(TRANSITIONS).filter((value) => !["pending", "under_review", "interview_scheduled", "interviewed"].includes(value));
     if (!allowed.includes(status)) {
       return res.status(400).json({ message: "Invalid status" });
+    }
+    if (!expectedStatuses || typeof expectedStatuses !== "object" || Array.isArray(expectedStatuses)) {
+      return res.status(400).json({ code: "EXPECTED_STATUS_REQUIRED", message: "expectedStatuses is required." });
     }
 
     // Fetch all applications with their vacancies
@@ -1223,13 +1488,63 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
       return res.status(403).json({ message: "You can only update applications for your own jobs" });
     }
 
-    // Update all valid applications
-    const updatePromises = validApplications.map(async (application) => {
+    // Validate the optional rejection reason once, up front, so a bad reason
+    // fails the whole request instead of half-updating the batch.
+    if (status === "rejected") {
+      const check = resolveReason(REJECTION_REASONS, req.body.rejectionReason, req.body.rejectionReasonOther);
+      if (!check.ok) {
+        return res.status(400).json({ message: check.message });
+      }
+    }
+
+    // Only applications whose stored status is what the page showed AND that may take this move.
+    // The rest are skipped and reported, never half-changed.
+    const skipped = [];
+    const eligible = [];
+    const hiredNow = new Set();
+    for (const application of validApplications) {
+      const id = String(application._id);
+      const seen = expectedStatuses[id];
+      if (typeof seen !== "string" || canonicalStatus(seen) !== canonicalStatus(application.status)) {
+        skipped.push({ id, code: "STATUS_CONFLICT", message: `Now ${canonicalStatus(application.status)}; it changed since you selected it.` });
+        continue;
+      }
+      const problem = transitionError(application.status, status);
+      if (problem) {
+        skipped.push({ id, ...problem });
+        continue;
+      }
+      if (status === "hired") {
+        // One person is hired once: not already elsewhere, and not twice in this same batch.
+        const applicantId = String(application.applicant?._id || application.applicant);
+        if (hiredNow.has(applicantId) || await hasActiveHire(applicantId, application._id)) {
+          skipped.push({ id, ...ALREADY_HIRED_ELSEWHERE });
+          continue;
+        }
+        hiredNow.add(applicantId);
+      }
+      eligible.push(application);
+    }
+    if (eligible.length === 0) {
+      return res.status(409).json({
+        code: "INVALID_TRANSITION",
+        message: `None of the selected applications can be moved to ${status}.`,
+        skipped,
+      });
+    }
+
+    // Update all eligible applications
+    const updatePromises = eligible.map(async (application) => {
+      const previousStatus = application.status;
+      applyRejectionReason(application, status, req.body);
       setApplicationStatus(application, status);
       if (typeof employerNote === "string") {
         application.employerNote = employerNote;
       }
-      await application.save();
+      if (!(await saveStatusChange(application, previousStatus))) {
+        skipped.push({ id: String(application._id), code: "STATUS_CONFLICT", message: "Changed by someone else." });
+        return null;
+      }
 
       // Create notification for each applicant
       const io = req.app.get("io");
@@ -1238,13 +1553,14 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
         actorId: employerId,
         type: "application_status",
         title: "Application status updated",
-        message: `Your application for ${application.vacancy?.title || "this job"} is now ${status}.`,
+        message: `Your application for ${application.vacancy?.title || "this job"} is now ${statusWords(status)}.${status === "rejected" ? describeRejection(application) : ""}`,
         relatedEntityType: "application",
         relatedEntityId: application._id,
         actionUrl: "/dashboard",
         metadata: {
           status,
           jobTitle: application.vacancy?.title || null,
+          ...(status === "rejected" && application.rejectionReason ? { reason: application.rejectionReason } : {}),
         },
         io,
         preferenceKey: "notifyApplicationUpdate",
@@ -1304,7 +1620,11 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
       return application._id;
     });
 
-    const updatedIds = await Promise.all(updatePromises);
+    const updatedIds = (await Promise.all(updatePromises)).filter(Boolean);
+    if (status === "hired" && updatedIds.length) {
+      const vacancyIds = [...new Set(eligible.map((application) => String(application.vacancy._id)))];
+      await Promise.all(vacancyIds.map((id) => closeJobIfFilled(id, req.app.get("io"))));
+    }
 
     await logAuditEvent({
       req,
@@ -1336,9 +1656,20 @@ exports.bulkUpdateApplicationStatuses = async (req, res) => {
       return appObj;
     });
 
+    // Everyone hired in this batch has a job now: their other open applications are withdrawn.
+    if (status === "hired") {
+      const io = req.app.get("io");
+      for (const application of eligible.filter((item) => updatedIds.some((id) => String(id) === String(item._id)))) {
+        await runPostCommit("bulk_status.withdraw_others", { req, resourceType: "application", resourceId: application._id }, () =>
+          withdrawOthersAfterHire({ hired: application, actorId: employerId, io, req })
+        );
+      }
+    }
+
     return res.json({
       updated: mergedApplications.length,
       applications: mergedApplications,
+      skipped,
     });
   } catch (error) {
     return res.status(500).json({ message: "Failed to bulk update application statuses" });

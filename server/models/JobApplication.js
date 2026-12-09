@@ -28,6 +28,8 @@ const jobApplicationSchema = new mongoose.Schema({
       "pending",
       "under_review",
       "shortlisted",
+      "interview_scheduled",
+      "interviewed",
       "approved",
       "rejected",
       "hired",
@@ -41,6 +43,13 @@ const jobApplicationSchema = new mongoose.Schema({
     default: "pending"
   },
   employerNote: { type: String, default: "" },
+  // Why the employer rejected the application / why the applicant withdrew it
+  // (preset lists in server/data/applicationReasons.js). The "...Other" text is
+  // filled only when the reason is "Other". Cleared when the status moves on.
+  rejectionReason: { type: String, default: "" },
+  rejectionReasonOther: { type: String, default: "" },
+  withdrawalReason: { type: String, default: "" },
+  withdrawalReasonOther: { type: String, default: "" },
   // "Include my photo in this application". Only meaningful when the applicant's
   // profile is hidden: it lets the employer see the avatar (never the cover) while
   // this application is active. Read-side rules live in services/profileProjection.js.
@@ -51,6 +60,13 @@ const jobApplicationSchema = new mongoose.Schema({
   // from statusUpdatedAt by scripts/backfillApplicationDates.js; reports say "approximate".
   hiredAt: { type: Date, default: null },
   hiredAtApproximate: { type: Boolean, default: false },
+  // The hire ended (resigned, terminated, contract ended...). The application stays "hired"; these say it is
+  // over, so it stops counting against the vacancy's slots and no longer blocks applying elsewhere.
+  // Set only by services/employmentEndService.js, by the employer or by the applicant.
+  employmentEndedAt: { type: Date, default: null },
+  employmentEndReason: { type: String, enum: ["", "resigned", "terminated", "contract_ended", "laid_off", "other"], default: "" },
+  employmentEndedBy: { type: String, enum: ["", "employer", "applicant"], default: "" },
+  employmentEndNote: { type: String, default: "", maxlength: 300 },
   // When the employer first acted on the application (the first move out of pending). Set once.
   firstResponseAt: { type: Date, default: null },
   appliedAt: { type: Date, default: Date.now },

@@ -3,6 +3,8 @@
 // Kept separate from ResumeStudio.jsx so the derivation logic is easy to
 // unit-test independent of React.
 
+import { formatGraduated } from "./graduated.js";
+
 export const formatStructuredAddress = (addr) => {
   if (!addr) return "";
   if (typeof addr === "string") return addr;
@@ -43,7 +45,7 @@ const buildEducationText = (user, profile) => {
   const lines = [];
   if (profile?.course || profile?.schoolAttended) {
     const school = profile.schoolAttended === "Other" ? profile.schoolAttendedOther : profile.schoolAttended;
-    const year = profile.yearGraduated ? ` (${profile.yearGraduated})` : "";
+    const year = profile.yearGraduated ? ` (${formatGraduated(profile.yearGraduated)})` : "";
     lines.push(`${[profile.course, school].filter(Boolean).join(" — ")}${year}`);
   }
   if (user?.educationalAttainment) lines.push(user.educationalAttainment);
@@ -77,10 +79,12 @@ const buildLicensesText = (eligibilities, licenses) => {
   return lines.join("\n");
 };
 
-const buildLanguagesText = (languageProficiency, othersLabel) => {
+const buildLanguagesText = (languageProficiency, othersLabel, otherLanguages) => {
   if (!languageProficiency || typeof languageProficiency !== "object") return "";
   const lines = [];
+  const hasRows = Array.isArray(otherLanguages);
   Object.entries(languageProficiency).forEach(([language, skills]) => {
+    if (hasRows && language === "Others") return; // the added rows below replace the old single row
     const active = Object.entries(skills || {})
       .filter(([, value]) => value)
       .map(([skill]) => skill);
@@ -89,6 +93,12 @@ const buildLanguagesText = (languageProficiency, othersLabel) => {
       lines.push(`${label}: ${active.join(", ")}`);
     }
   });
+  if (hasRows) {
+    otherLanguages.forEach((row) => {
+      const active = ["read", "write", "speak", "understand"].filter((skill) => row?.[skill]);
+      if (row?.name && active.length) lines.push(`${row.name}: ${active.join(", ")}`);
+    });
+  }
   return lines.join("\n");
 };
 
@@ -141,7 +151,7 @@ export const buildInitialResumeSections = (user, profile) => {
   const education = buildEducationText(user, profile);
   const training = buildTrainingText(profile?.vocationalTrainings);
   const licenses = buildLicensesText(profile?.eligibilities, profile?.professionalLicenses);
-  const languages = buildLanguagesText(profile?.languageProficiency, profile?.languageOthersLabel);
+  const languages = buildLanguagesText(profile?.languageProficiency, profile?.languageOthersLabel, profile?.otherLanguages);
   const summary = user?.about || "";
 
   return [

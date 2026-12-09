@@ -27,4 +27,4 @@ export const JOB_TYPE_LABELS = { Contract: "Contractual" };
 
 // Preferred work setup. Matches JobseekerProfile.preferredWorkNature's enum
 // exactly (server/models/JobseekerProfile.js); shared by onboarding and Edit profile.
-export const WORK_NATURE_OPTIONS = ["Onsite", "Remote", "Hybrid"];
+export const WORK_NATURE_OPTIONS = ["Hybrid", "Onsite", "Remote"];

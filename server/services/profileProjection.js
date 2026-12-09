@@ -154,6 +154,7 @@ const jobseekerCard =({ user, prof, cover, tier }) => {
 
 const JOBSEEKER_HIRING_PROFILE = [
   "skills",
+  "skillIds",
   "preferredIndustries",
   "preferredJobTypes",
   "preferredWorkNature",
@@ -168,10 +169,27 @@ const JOBSEEKER_HIRING_PROFILE = [
   "yearGraduated",
   "languageProficiency",
   "languageOthersLabel",
+  "otherLanguages",
   "workHistory",
   "vocationalTrainings",
   "eligibilities",
   "professionalLicenses",
+  // NSRP Form 1 Rev 3. nsrpConsent* and pesoAssessment stay out: consent is the
+  // jobseeker's own record and the PESO assessment is staff-only.
+  "jobPreferences",
+  "activelyLookingForWork",
+  "lookingDuration",
+  "willingToWorkImmediately",
+  "availableWhen",
+  "currentlyInSchool",
+  "awardsHonors",
+  "currentlyInTraining",
+  "languageCertifications",
+  "dialects",
+  "dialectOther",
+  "twentyFirstCenturySkills",
+  "technicalSkillsInformal",
+  "technicalSkillsOther",
 ];
 
 // Contact lives on the account (phone, email) and the profile (landline,

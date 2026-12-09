@@ -18,6 +18,7 @@ jest.mock("../utils/jobDisplay", () => ({
   getHomepageJobsPayload: jest.fn(),
   getApplicationCountMap: jest.fn().mockResolvedValue({}),
   getHiredCountMap: jest.fn().mockResolvedValue({}),
+  getApprovedCountMap: jest.fn().mockResolvedValue({}),
 }));
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }));
 
@@ -59,6 +60,7 @@ describe("GET /jobs/:id employer scrubbing", () => {
     EmployerProfile.findOne.mockResolvedValue({ ...privateProfile });
     require("../utils/jobDisplay").getApplicationCountMap.mockResolvedValue({});
     require("../utils/jobDisplay").getHiredCountMap.mockResolvedValue({});
+    require("../utils/jobDisplay").getApprovedCountMap.mockResolvedValue({});
   });
 
   test("signed out: gets the public view only, from the public service", async () => {

@@ -5,7 +5,7 @@
 
 jest.mock("../models/User", () => ({ findById: jest.fn(), find: jest.fn() }));
 jest.mock("../models/JobVacancy", () => ({ findById: jest.fn(), find: jest.fn() }));
-jest.mock("../models/JobApplication", () => ({ findById: jest.fn(), countDocuments: jest.fn(), deleteMany: jest.fn() }));
+jest.mock("../models/JobApplication", () => ({ findById: jest.fn(), countDocuments: jest.fn(), deleteMany: jest.fn(), updateOne: jest.fn() }));
 jest.mock("../models/Conversation", () => ({}));
 jest.mock("../models/Message", () => ({ create: jest.fn() }));
 jest.mock("../models/JobseekerProfile", () => ({ findOne: jest.fn() }));
@@ -267,7 +267,7 @@ describe("employer application status: notification and message fail after the s
   test("200, status saved, failures logged with the application id", async () => {
     const application = {
       _id: "app-1",
-      status: "pending",
+      status: "under_review",
       vacancy: { title: "Clerk", employer: EMPLOYER_ID },
       applicant: { _id: TARGET_ID, name: "Juan" },
       save: jest.fn().mockResolvedValue(undefined),
@@ -281,15 +281,16 @@ describe("employer application status: notification and message fail after the s
     notifications.createNotificationForUser.mockRejectedValue(new Error("notify down"));
     ensureConversationBetweenUsers.mockRejectedValue(new Error("conversation down"));
     require("../models/JobseekerProfile").findOne.mockResolvedValue(null);
+    JobApplication.updateOne.mockResolvedValue({ matchedCount: 1 });
 
     const res = await call(employer.updateApplicationStatus, {
       user: { id: EMPLOYER_ID, role: "employer" },
       params: { applicationId: "app-1" },
-      body: { status: "shortlisted" },
+      body: { status: "shortlisted", expectedStatus: "under_review" },
     });
 
     expect(res.status).toBe(200);
-    expect(application.save).toHaveBeenCalledTimes(1);
+    expect(JobApplication.updateOne).toHaveBeenCalledTimes(1);
     expect(postCommitFailures("application_status.notify_applicant")).toHaveLength(1);
     expect(postCommitFailures("application_status.auto_message")).toHaveLength(1);
     expect(postCommitFailures("application_status.notify_applicant")[0][1]).toMatchObject({ resourceId: "app-1", userId: EMPLOYER_ID, role: "employer" });
@@ -300,7 +301,7 @@ describe("employer interview flows: notification and message fail after the save
   const buildApplication = (extra = {}) => {
     const application = {
       _id: "app-2",
-      status: "shortlisted",
+      status: "interview_scheduled",
       vacancy: { title: "Clerk", employer: EMPLOYER_ID },
       applicant: { _id: TARGET_ID, name: "Juan" },
       interview: { scheduledAt: new Date(Date.now() - 3600000) },
@@ -319,7 +320,9 @@ describe("employer interview flows: notification and message fail after the save
   });
 
   test("scheduleInterview", async () => {
-    const application = buildApplication({ interview: {} });
+    // The first interview of a shortlisted application is saved with the guarded update.
+    const application = buildApplication({ interview: {}, status: "shortlisted" });
+    JobApplication.updateOne.mockResolvedValue({ matchedCount: 1 });
 
     const res = await call(employer.scheduleInterview, {
       user: { id: EMPLOYER_ID, role: "employer" },
@@ -328,7 +331,8 @@ describe("employer interview flows: notification and message fail after the save
     });
 
     expect(res.status).toBe(200);
-    expect(application.save).toHaveBeenCalledTimes(1);
+    expect(JobApplication.updateOne).toHaveBeenCalledTimes(1);
+    expect(application.interview.mode).toBe("online");
     expect(postCommitFailures("interview.notify_applicant")).toHaveLength(1);
     expect(postCommitFailures("interview.auto_message")).toHaveLength(1);
     expect(postCommitFailures("interview.notify_applicant")[0][1]).toMatchObject({ resourceId: "app-2", userId: EMPLOYER_ID, role: "employer" });
@@ -336,6 +340,7 @@ describe("employer interview flows: notification and message fail after the save
 
   test("markInterviewNoShow", async () => {
     const application = buildApplication({ interview: { scheduledAt: new Date(Date.now() - 3600000), updatedAt: null } });
+    JobApplication.updateOne.mockResolvedValue({ matchedCount: 1 });
 
     const res = await call(employer.markInterviewNoShow, {
       user: { id: EMPLOYER_ID, role: "employer" },
@@ -343,7 +348,7 @@ describe("employer interview flows: notification and message fail after the save
     });
 
     expect(res.status).toBe(200);
-    expect(application.save).toHaveBeenCalledTimes(1);
+    expect(JobApplication.updateOne).toHaveBeenCalledTimes(1);
     expect(application.status).toBe("rejected");
     expect(postCommitFailures("no_show.notify_applicant")).toHaveLength(1);
     expect(postCommitFailures("no_show.auto_message")).toHaveLength(1);

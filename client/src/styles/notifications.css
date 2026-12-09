@@ -484,3 +484,16 @@
     margin: 0 1rem;
   }
 }
+
+/* The page has no side padding of its own (the header, filters and list each add theirs), so the pager gets
+   the same gutter as the list; without it the card ran to the screen edges. */
+.notifications-page__pager { padding: 0 1.1rem; }
+@media (max-width: 768px) {
+  .notifications-page__pager { padding: 0 1rem; }
+}
+
+/* Phones: the page ends 16px under its content. It had min-height 100vh / 100dvh (a short list still filled a
+   whole screen) and 2.5rem of bottom padding. */
+@media (max-width: 768px) {
+  .notifications-page { min-height: 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+}

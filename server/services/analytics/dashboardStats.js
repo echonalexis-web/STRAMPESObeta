@@ -45,6 +45,7 @@ const APPLICATION_STATUS_KEYS = Object.freeze(["pending", "under_review", "revie
 const normalizeApplicationStatus = (status = "") => {
   const value = String(status || "").toLowerCase();
   if (value === "accepted") return "hired";
+  if (value === "interview_scheduled" || value === "interviewed") return "shortlisted";
   if (APPLICATION_STATUS_KEYS.includes(value)) return value;
   return null;
 };

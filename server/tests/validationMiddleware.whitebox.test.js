@@ -237,7 +237,10 @@ describe("validateUserUpdate: jobseeker fields", () => {
   });
 
   test("WB-VAL-24 disability must be an array of known values", () => {
-    expect(js({ disability: ["Visual", "Others"] }).next).toHaveBeenCalled();
+    expect(js({ disability: ["Visual", "Hearing"] }).next).toHaveBeenCalled();
+    expect(js({ disability: ["Prefer not to say"] }).next).toHaveBeenCalled();
+    expect(js({ disability: ["Visual", "Others"] }).next).toHaveBeenCalled(); // Rev 3 prints "Others, specify" (text in disabilityOther)
+    expect(js({ disability: ["None"] }).next).toHaveBeenCalled();
     expect(js({ disability: [] }).next).toHaveBeenCalled();
     expect(err({ disability: "Visual" })).toBe("Disability must be an array");
     expect(err({ disability: ["Visual", "Telepathy"] })).toBe("Invalid disability type");

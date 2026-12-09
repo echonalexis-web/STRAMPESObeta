@@ -3,6 +3,7 @@ const JobseekerProfile = require('../models/JobseekerProfile');
 const Follow = require('../models/Follow');
 const { rankJobsBySkills, computeChecklistMatch } = require('../services/semanticService');
 const { SEEKER_USER_FIELDS, SEEKER_PROFILE_FIELDS, buildSeekerForMatching } = require('../services/matchProfileService');
+const { seekerSkillLabels } = require('../utils/skillRefs');
 const { buildWeightsByJobId } = require('../services/matchWeightsService');
 const { getApplicationCountMap, getHiredCountMap } = require('../utils/jobDisplay');
 const { escapeRegex } = require('../utils/sanitize');
@@ -11,6 +12,7 @@ const logger = require('../utils/logger');
 const User = require('../models/User');
 const { getListedEmployerIds, withListedEmployers } = require('../utils/jobVisibility');
 const { scrubEmployerForJobPayload } = require('../services/profileProjection');
+const { buildSections, SECTION_KEYS } = require('../services/jobBoardSections');
 
 // A signed-out caller can page through at most this many results and ask for at most
 // this many per page. (Signed-in callers are unchanged.)
@@ -32,7 +34,15 @@ exports.hybridSearch = async (req, res) => {
       skip,
       sortBy,
       onlyMeetsRequired,
+      sections,
+      prefPage,
+      closePage,
     } = req.query;
+
+    // Browse Jobs asks for `sections=true`: jobs are split into preferred / close / other
+    // BEFORE paging and each section is paged on its own (page = other, prefPage, closePage).
+    // Without it the response is the original single flat page, which other screens still use.
+    const sectionsMode = ['true', '1', 'all'].includes(String(sections));
 
     const normalizedSortBy = ['newest', 'salary'].includes(sortBy) ? sortBy : 'match';
     const requireAllMustHaves = onlyMeetsRequired === 'true' || onlyMeetsRequired === true;
@@ -162,9 +172,11 @@ exports.hybridSearch = async (req, res) => {
         // Skills can live on either the normalized profile or the legacy
         // User document — merge both so scoring never silently misses one.
         const skillSet = new Set();
+        // Plus the skillIds and NSRP skill picks, as catalog labels (matching compares them by id).
         [
           ...(Array.isArray(profile?.skills) ? profile.skills : []),
           ...(Array.isArray(user?.skills) ? user.skills : []),
+          ...seekerSkillLabels(profile || {}, user || {}),
         ].forEach(skill => {
           const normalized = String(skill).trim();
           if (normalized) skillSet.add(normalized);
@@ -256,6 +268,17 @@ exports.hybridSearch = async (req, res) => {
 
     if (!jobs.length) {
       console.log('[Job Board] No jobs found.');
+      if (sectionsMode) {
+        return res.json({
+          sections: buildSections([], { limit: parsedLimit }),
+          total: 0,
+          unfilteredTotal: 0,
+          limit: parsedLimit,
+          hasSkills,
+          preferredIndustries,
+          industryPreferenceLevel,
+        });
+      }
       return res.json({ jobs: [], total: 0, hasSkills });
     }
 
@@ -268,6 +291,7 @@ exports.hybridSearch = async (req, res) => {
 
     const visibleJobs = jobs.filter((job) => {
       if (job.archived || job.status === "closed") return false;
+      if (Number(job.slots || 0) > 0 && Number(hiredCountMap[String(job._id)] || 0) >= Number(job.slots)) return false;
       if (!job.applicationDeadline) return true;
 
       const deadline = new Date(job.applicationDeadline);
@@ -343,8 +367,9 @@ exports.hybridSearch = async (req, res) => {
       // employers are in this result set — never one query per job.
       const weightsByJobId = await buildWeightsByJobId(finalFilteredJobs);
       const ranked = rankJobsBySkills(finalFilteredJobs, skills, {
-        limit: parsedLimit,
-        skip: parsedSkip,
+        // Sections mode ranks the whole set; each section is cut into pages afterwards.
+        limit: sectionsMode ? Infinity : parsedLimit,
+        skip: sectionsMode ? 0 : parsedSkip,
         weightsByJobId,
         preferredIndustries,
         industryPreferenceLevel,
@@ -430,11 +455,11 @@ exports.hybridSearch = async (req, res) => {
         });
       }
 
-      rankedJobs = withChecklist.slice(parsedSkip, parsedSkip + parsedLimit);
+      rankedJobs = sectionsMode ? withChecklist : withChecklist.slice(parsedSkip, parsedSkip + parsedLimit);
     }
 
     // --- 7. Attach application counts and format ---
-    const jobsWithCounts = rankedJobs.map(job => {
+    const decorateJob = (job) => {
       const jobObj = { ...job };
       if (isVisitor) {
         // Signed-out callers get no employer email or phone and no applicant count.
@@ -444,9 +469,33 @@ exports.hybridSearch = async (req, res) => {
       }
       jobObj.remainingSlots = Math.max(0, Number(jobObj.slots || 0) - Number(hiredCountMap[String(job._id)] || 0));
       return jobObj;
-    });
+    };
 
     // --- 8. Response ---
+    if (sectionsMode) {
+      const built = buildSections(rankedJobs, {
+        preferredIndustries,
+        sortBy: normalizedSortBy,
+        limit: parsedLimit,
+        pages: { preferred: prefPage, close: closePage, other: page },
+      });
+      const sectionPayload = {};
+      for (const key of SECTION_KEYS) {
+        sectionPayload[key] = { ...built[key], items: built[key].items.map(decorateJob) };
+      }
+      return res.json({
+        sections: sectionPayload,
+        total: matchedTotal,
+        unfilteredTotal: unfilteredMatchedTotal,
+        limit: parsedLimit,
+        hasSkills,
+        preferredIndustries,
+        industryPreferenceLevel,
+      });
+    }
+
+    const jobsWithCounts = rankedJobs.map(decorateJob);
+
     res.json({
       jobs: jobsWithCounts,
       total: matchedTotal,

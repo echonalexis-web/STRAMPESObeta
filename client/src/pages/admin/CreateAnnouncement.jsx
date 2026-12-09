@@ -19,12 +19,12 @@ const emptyForm = {
 };
 
 const CATEGORY_OPTIONS = [
+  { value: "advisory", label: "Advisory" },
+  { value: "event", label: "Event" },
   { value: "general", label: "General" },
   { value: "hiring", label: "Hiring" },
-  { value: "training", label: "Training" },
-  { value: "event", label: "Event" },
-  { value: "advisory", label: "Advisory" },
   { value: "spes", label: "SPES Program" },
+  { value: "training", label: "Training" },
 ];
 
 const TITLE_MAX = 180;

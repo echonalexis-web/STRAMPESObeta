@@ -17,6 +17,7 @@ const EmployerProfile = require("../models/EmployerProfile");
 const { buildPublicJobFilter } = require("../utils/jobVisibility");
 const { escapeRegex } = require("../utils/sanitize");
 const { getActiveValues } = require("./systemOptionService");
+const { getHiredCountMap } = require("../utils/jobDisplay");
 
 const LIMITS = Object.freeze({
   defaultPageSize: 9,
@@ -145,7 +146,7 @@ const sortFor = (sortBy) =>
   sortBy === "salary" ? { salaryMax: -1, createdAt: -1, _id: -1 } : { createdAt: -1, _id: -1 };
 
 // Allow-list shape of one job. Built field by field, never by deleting from a document.
-const toPublicJob = (job, tradeNames = {}) => {
+const toPublicJob = (job, tradeNames = {}, hiredMap = {}) => {
   const employer = job.employer && typeof job.employer === "object" ? job.employer : null;
   return {
     _id: job._id,
@@ -164,6 +165,7 @@ const toPublicJob = (job, tradeNames = {}) => {
     salaryMin: job.salaryMin,
     salaryMax: job.salaryMax,
     slots: job.slots,
+    remainingSlots: Math.max(0, Number(job.slots || 0) - Number(hiredMap[String(job._id)] || 0)),
     createdAt: job.createdAt,
     applicationDeadline: job.applicationDeadline,
     // Company name and logo only. The account holder's own name is not a company field. An
@@ -202,8 +204,9 @@ const searchPublicJobs = async (parsed, now = new Date()) => {
       .lean(),
   ]);
   const tradeNames = await tradeNamesFor(rows);
+  const hiredMap = await getHiredCountMap(rows.map((row) => row._id));
   return {
-    jobs: rows.map((row) => toPublicJob(row, tradeNames)),
+    jobs: rows.map((row) => toPublicJob(row, tradeNames, hiredMap)),
     total,
     pagination: { total, page: parsed.page, pages: Math.max(1, Math.ceil(total / parsed.limit)), limit: parsed.limit },
     sortBy: parsed.sortBy,
@@ -216,7 +219,7 @@ const findPublicJob = async (id, now = new Date()) => {
   if (!/^[a-fA-F0-9]{24}$/.test(String(id || ""))) return null;
   const base = await buildPublicJobFilter(now);
   const job = await withEmployer(JobVacancy.findOne({ $and: [base, { _id: id }] }).select(PUBLIC_SELECT)).lean();
-  return job ? toPublicJob(job, await tradeNamesFor([job])) : null;
+  return job ? toPublicJob(job, await tradeNamesFor([job]), await getHiredCountMap([job._id])) : null;
 };
 
 module.exports = { LIMITS, PUBLIC_SELECT, parsePublicQuery, buildSearchFilter, searchPublicJobs, findPublicJob, toPublicJob };

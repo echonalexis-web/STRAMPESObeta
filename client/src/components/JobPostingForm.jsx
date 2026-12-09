@@ -6,6 +6,8 @@ import { employerAPI, adminAPI, jobAPI } from "../services/api";
 import "../styles/post-job.css";
 import {
   FaBriefcase,
+  FaIdCard,
+  FaTimes,
   FaMapMarkerAlt,
   FaMoneyBillWave,
   FaCalendarAlt,
@@ -37,22 +39,25 @@ import PH_JOB_TITLES from "../data/ph_job_titles_complete.json";
 import {
   EMPTY_BASIC_REQUIREMENTS,
   pickBasicRequirements,
+  summarizeBasicRequirements,
   serializeBasicRequirements,
   validateBasicRequirements,
 } from "../utils/basicRequirements";
 import VacancyCard from "../components/VacancyCard";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { useSystemOptions } from "../hooks/useSystemOptions";
+import MultiSelectDropdown from "./MultiSelectDropdown";
+import CollapsibleBlock from "./CollapsibleBlock";
 import { VALID_INDUSTRIES as INDUSTRIES_FALLBACK } from "../constants/industries";
 import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS } from "../constants/jobTypes";
 
 const WORK_NATURES = [
+  { value: "hybrid", label: "Hybrid" },
   { value: "onsite", label: "Onsite" },
   { value: "remote", label: "Remote" },
-  { value: "hybrid", label: "Hybrid" },
 ];
 
-const TITLE_QUICK_FILLS = ["Service Crew", "Cashier", "Kitchen Staff", "Delivery Rider"];
+const TITLE_QUICK_FILLS = ["Cashier", "Delivery Rider", "Kitchen Staff", "Service Crew"];
 
 const DEADLINE_QUICK_PICKS = [
   { id: "1w", label: "1 week", days: 7 },
@@ -190,9 +195,8 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
   // (GET/PUT/DELETE /api/jobs/:id/match-weights) from the job's own CRUD
   // endpoint, so it only applies — and only has an id to save against — once
   // the job itself already exists; a brand-new, not-yet-posted job has
-  // nowhere to save an override to, so this section only renders while
-  // editing. NOTE: that backend endpoint doesn't exist yet — see
-  // markdowns/MATCH_WEIGHTS_BACKEND_HANDOFF.md for the contract this calls.
+  // nowhere to save an override to. When posting, the weights are held in
+  // `newJobWeights` and saved right after createJob succeeds.
   const [matchWeightsOverride, setMatchWeightsOverride] = useState(null); // null = no override saved
   const [matchWeightsEmployerDefault, setMatchWeightsEmployerDefault] = useState(null);
   const [matchWeightBounds, setMatchWeightBounds] = useState(null);
@@ -226,6 +230,35 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
       .finally(() => { if (!cancelled) setMatchWeightsLoading(false); });
     return () => { cancelled = true; };
   }, [isEditing, initialJob?._id, matchWeightsLoaded]);
+
+  // Posting a NEW job: there is no job id yet, so the per-job weights are
+  // only held in `newJobWeights` here and saved right after createJob
+  // succeeds (see handleSubmit). We still load the employer's own default +
+  // the admin bounds so the editor starts from — and is clamped like — the
+  // real thing.
+  const [newJobWeights, setNewJobWeights] = useState(null);
+  useEffect(() => {
+    if (isEditing || matchWeightsLoaded) return;
+    let cancelled = false;
+    setMatchWeightsLoading(true);
+    employerAPI.getMatchWeights()
+      .then((res) => {
+        if (cancelled) return;
+        setMatchWeightsEmployerDefault(res.data?.weights || null);
+        setMatchWeightBounds(res.data?.bounds || null);
+        setMatchWeightsLoaded(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setMatchWeightsError(err.response?.data?.message || "Failed to load your default matching weights.");
+      })
+      .finally(() => { if (!cancelled) setMatchWeightsLoading(false); });
+    return () => { cancelled = true; };
+  }, [isEditing, matchWeightsLoaded]);
+
+  const newJobWeightsTotal = newJobWeights
+    ? Object.values(newJobWeights).reduce((sum, v) => sum + (Number(v) || 0), 0)
+    : 0;
 
   const handleSaveMatchWeightsOverride = async (weights) => {
     setMatchWeightsSaving(true);
@@ -482,7 +515,12 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
     }
   };
 
-  // ---- Job basics: title quick-fill, job-type chips, slots stepper, description sections ----
+  // Folded sections: eligibility opens by itself when it already holds something.
+  const eligibilitySummary = summarizeBasicRequirements(formData);
+  const [eligibilityOpen, setEligibilityOpen] = useState(() => Boolean(eligibilitySummary));
+  const [matchWeightsOpen, setMatchWeightsOpen] = useState(false);
+
+  // ---- Job basics: title quick-fill, job-type dropdown, slots stepper, description sections ----
   const applyTitleQuickFill = (title) => {
     setFormData((prev) => ({ ...prev, title }));
     setTouched((prev) => ({ ...prev, title: true }));
@@ -594,6 +632,14 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
       if (firstError) firstError.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    const postingCustomWeights = !isEditing && useCustomMatchWeights;
+    if (postingCustomWeights && newJobWeightsTotal !== 100) {
+      const message = `Custom matching weights must total 100% (currently ${newJobWeightsTotal}%).`;
+      setError(message);
+      toast.error(message);
+      setMatchWeightsOpen(true);
+      return;
+    }
     setLoading(true);
     try {
       const trimmedData = {
@@ -633,7 +679,18 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
         onSaved(data);
         return;
       }
-      await employerAPI.createJob(trimmedData);
+      const { data: createdJob } = await employerAPI.createJob(trimmedData);
+      if (postingCustomWeights && createdJob?._id) {
+        try {
+          await jobAPI.updateMatchWeights(createdJob._id, { weights: newJobWeights });
+        } catch (weightsErr) {
+          // The job IS posted; don't report the whole post as failed.
+          toast.error(
+            weightsErr.response?.data?.message ||
+              "Job posted, but its custom matching weights could not be saved. Edit the job to set them."
+          );
+        }
+      }
       setPostedQualifications(trimmedData.qualifications || []);
       setPostedJobTitle(trimmedData.title);
       setPostTemplateName(trimmedData.title);
@@ -684,6 +741,9 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
 
   const startAnotherJob = () => {
     setFormData(getInitialFormData());
+    setUseCustomMatchWeights(false);
+    setNewJobWeights(null);
+    setMatchWeightsOpen(false);
     setTouched({});
     setValidationErrors({});
     setSuccess(false);
@@ -709,7 +769,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
     // Matching weights are a separate saved resource keyed by this job's id
     // (see the useCustomMatchWeights state block above), so this step only
     // exists once the job itself already has one to save against.
-    ...(isEditing ? [{ id: "matchWeights", label: t("jobPosting.steps.matchWeights"), icon: <FaSlidersH />, required: false, done: false }] : []),
+    { id: "matchWeights", label: t("jobPosting.steps.matchWeights"), icon: <FaSlidersH />, required: false, done: false },
   ];
 
   const scrollToSection = (id) => {
@@ -831,7 +891,6 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 <div className="pj-section-icon"><FaClipboardList /></div>
                 <div>
                   <h2 id="pj-h-basics">{t("jobPosting.steps.basics")}</h2>
-                  <p>{t("jobPosting.sections.basicsSub")}</p>
                 </div>
               </div>
 
@@ -862,36 +921,42 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                   </span>
                 </div>
                 <div className="pj-quickfill-row">
-                  <span className="pj-quickfill-label">Quick fill:</span>
-                  {TITLE_QUICK_FILLS.map((qf) => (
-                    <button
-                      key={qf}
-                      type="button"
-                      className="pj-chip"
-                      onClick={() => applyTitleQuickFill(qf)}
+                  <label className="pj-quickfill-label" htmlFor="titleQuickFill">Quick fill</label>
+                  <div className="pj-select-wrapper pj-quickfill-select">
+                    <select
+                      id="titleQuickFill"
+                      value=""
+                      onChange={(event) => { if (event.target.value) applyTitleQuickFill(event.target.value); }}
                       disabled={loading}
                     >
-                      {qf}
-                    </button>
-                  ))}
+                      <option value="">Pick a common role…</option>
+                      {TITLE_QUICK_FILLS.map((qf) => (
+                        <option key={qf} value={qf}>{qf}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div className="pj-basics-grid pj-basics-grid--type">
                 <div className="pj-field">
-                  <label>Job type</label>
-                  <div className="pj-chip-row">
-                    {JOB_TYPES.map((type) => (
-                      <button
-                        key={type}
-                        type="button"
-                        className={`pj-chip ${formData.jobType === type ? "is-active" : ""}`}
-                        onClick={() => setJobType(type)}
-                        disabled={loading}
-                      >
-                        {JOB_TYPE_LABELS[type] || type}
-                      </button>
-                    ))}
+                  <label htmlFor="jobType">Job type</label>
+                  <div className="pj-select-wrapper">
+                    <select
+                      id="jobType"
+                      name="jobType"
+                      value={formData.jobType}
+                      onChange={(event) => setJobType(event.target.value)}
+                      disabled={loading}
+                    >
+                      {/* A saved type that is no longer in the list stays selectable, so editing never blanks it. */}
+                      {formData.jobType && !JOB_TYPES.includes(formData.jobType) && (
+                        <option value={formData.jobType}>{JOB_TYPE_LABELS[formData.jobType] || formData.jobType}</option>
+                      )}
+                      {JOB_TYPES.map((type) => (
+                        <option key={type} value={type}>{JOB_TYPE_LABELS[type] || type}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -924,9 +989,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                     <span className="pj-field-error">{validationErrors.slots}</span>
                   )}
                 </div>
-              </div>
 
-              <div className="pj-basics-grid">
                 <div className="pj-field">
                   <label htmlFor="workNature">
                     Work nature <span className="pj-optional">(Optional)</span>
@@ -953,19 +1016,33 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                   <FaBuilding /> Industry <span className="pj-required">*</span>
                   <span className="pj-optional">(select one or more)</span>
                 </label>
-                <div className="pj-chip-row">
-                  {VALID_INDUSTRIES.map((ind) => (
-                    <button
-                      key={ind}
-                      type="button"
-                      className={`pj-chip ${formData.industry.includes(ind) ? "is-active" : ""}`}
-                      onClick={() => toggleIndustry(ind)}
-                      disabled={loading}
-                    >
-                      {ind}
-                    </button>
-                  ))}
-                </div>
+                <MultiSelectDropdown
+                  id="industry"
+                  variant="pj"
+                  options={VALID_INDUSTRIES.map((ind) => ({ value: ind, label: ind }))}
+                  selected={formData.industry}
+                  onToggle={toggleIndustry}
+                  placeholder="Select industries"
+                  ariaLabel="Industry"
+                  disabled={loading}
+                />
+                {formData.industry.length > 0 && (
+                  <ul className="pj-chip-row pj-industry-tags" aria-label="Selected industries">
+                    {formData.industry.map((ind) => (
+                      <li key={ind}>
+                        <button
+                          type="button"
+                          className="pj-chip is-active"
+                          onClick={() => toggleIndustry(ind)}
+                          disabled={loading}
+                          aria-label={`Remove ${ind}`}
+                        >
+                          {ind} <FaTimes aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {validationErrors.industry && touched.industry && (
                   <span className="pj-field-error">{validationErrors.industry}</span>
                 )}
@@ -1002,18 +1079,23 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 </div>
                 <div className="pj-quickfill-row pj-quickfill-row--split">
                   <span className="pj-quickfill-group">
-                    <span className="pj-quickfill-label">Add a section:</span>
-                    {DESCRIPTION_SECTIONS.map((sec) => (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        className="pj-chip"
-                        onClick={() => insertDescriptionSection(sec)}
+                    <label className="pj-quickfill-label" htmlFor="descriptionSection">Add a section</label>
+                    <span className="pj-select-wrapper pj-quickfill-select">
+                      <select
+                        id="descriptionSection"
+                        value=""
+                        onChange={(event) => {
+                          const section = DESCRIPTION_SECTIONS.find((sec) => sec.id === event.target.value);
+                          if (section) insertDescriptionSection(section);
+                        }}
                         disabled={loading}
                       >
-                        <FaPlus /> {sec.label}
-                      </button>
-                    ))}
+                        <option value="">Choose a section…</option>
+                        {DESCRIPTION_SECTIONS.map((sec) => (
+                          <option key={sec.id} value={sec.id}>{sec.label}</option>
+                        ))}
+                      </select>
+                    </span>
                   </span>
                   {getCharCount(formData.description) < 40 && (
                     <span className="pj-hint">Add at least 40 characters.</span>
@@ -1027,7 +1109,6 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 <div className="pj-section-icon"><FaCoins /></div>
                 <div>
                   <h2 id="pj-h-pay">{t("jobPosting.steps.pay")}</h2>
-                  <p>{t("jobPosting.sections.paySub")}</p>
                 </div>
               </div>
 
@@ -1077,6 +1158,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
 
               <div className="pj-field pj-field-full">
                 <label><FaMoneyBillWave /> Salary</label>
+                <div className="pj-salary-line">
                 <div className="pj-seg" role="group" aria-label="Salary visibility">
                   <button
                     type="button"
@@ -1129,6 +1211,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                     />
                   </div>
                 )}
+                </div>
                 {(validationErrors.salaryMin && touched.salaryMin) && (
                   <span className="pj-field-error" id="salaryMin-error" role="alert">{validationErrors.salaryMin}</span>
                 )}
@@ -1137,7 +1220,8 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 )}
               </div>
 
-              <div className="pj-field pj-field-full">
+              <div className="pj-basics-grid pj-basics-grid--pair">
+              <div className="pj-field">
                 <label htmlFor="hiringManagerName">
                   {t("applyFlow.hiringManagerLabel")}
                 </label>
@@ -1156,7 +1240,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 <small id="hiringManagerName-help" className="pj-hint">{t("applyFlow.hiringManagerHelp")}</small>
               </div>
 
-              <div className="pj-field pj-field-full">
+              <div className="pj-field">
                 <label htmlFor="applicationDeadline">
                   <FaCalendarAlt /> Application deadline <span className="pj-optional">(Optional)</span>
                 </label>
@@ -1177,35 +1261,47 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                     aria-describedby={validationErrors.applicationDeadline && touched.applicationDeadline ? "applicationDeadline-error" : undefined}
                     disabled={loading}
                   />
-                  {DEADLINE_QUICK_PICKS.map((pick) => (
-                    <button
-                      key={pick.id}
-                      type="button"
-                      className={`pj-chip ${deadlineQuickPick === pick.id ? "is-active" : ""}`}
-                      onClick={() => applyDeadlineQuickPick(pick)}
+                  <div className="pj-select-wrapper pj-deadline-pick">
+                    <select
+                      aria-label="Deadline quick pick"
+                      value={deadlineQuickPick === "none" || (!deadlineQuickPick && !formData.applicationDeadline) ? "none" : deadlineQuickPick || ""}
+                      onChange={(event) => {
+                        const choice = event.target.value;
+                        if (choice === "none") clearDeadline();
+                        else {
+                          const pick = DEADLINE_QUICK_PICKS.find((item) => item.id === choice);
+                          if (pick) applyDeadlineQuickPick(pick);
+                        }
+                      }}
                       disabled={loading}
                     >
-                      {pick.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`pj-chip ${deadlineQuickPick === "none" || (!deadlineQuickPick && !formData.applicationDeadline) ? "is-active" : ""}`}
-                    onClick={clearDeadline}
-                    disabled={loading}
-                  >
-                    No deadline
-                  </button>
+                      <option value="">Quick pick…</option>
+                      {DEADLINE_QUICK_PICKS.map((pick) => (
+                        <option key={pick.id} value={pick.id}>{pick.label}</option>
+                      ))}
+                      <option value="none">No deadline</option>
+                    </select>
+                  </div>
                 </div>
                 {validationErrors.applicationDeadline && touched.applicationDeadline && (
                   <span className="pj-field-error" id="applicationDeadline-error" role="alert">{validationErrors.applicationDeadline}</span>
                 )}
               </div>
+              </div>
             </section>
 
             <section id="section-eligibility" className="pj-section">
-              <div className="pj-field pj-field-full">
+              <CollapsibleBlock
+                id="pj-eligibility"
+                title="Basic eligibility"
+                summary={eligibilitySummary || "No requirements set. Open to everyone."}
+                icon={<FaIdCard />}
+                open={eligibilityOpen || Boolean(validationErrors.basicRequirements)}
+                onToggle={() => setEligibilityOpen((open) => !open)}
+              >
+                <p className="cb__hint">Age, education and experience gates. A blank field is not used when matching and never counts against anyone.</p>
                 <BasicRequirements
+                  hideHead
                   value={pickBasicRequirements(formData)}
                   onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
                   disabled={loading}
@@ -1213,7 +1309,7 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 {validationErrors.basicRequirements && (
                   <span className="pj-field-error">{validationErrors.basicRequirements}</span>
                 )}
-              </div>
+              </CollapsibleBlock>
             </section>
 
             <section id="section-qualifications" className="pj-section" aria-labelledby="pj-h-qual">
@@ -1221,7 +1317,6 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                 <div className="pj-section-icon"><FaListUl /></div>
                 <div>
                   <h2 id="pj-h-qual">{t("jobPosting.steps.qualifications")}</h2>
-                  <p>{t("jobPosting.sections.qualificationsSub")}</p>
                 </div>
               </div>
 
@@ -1242,19 +1337,19 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
             </section>
           </form>
 
-          {/* Outside the main <form>: this section saves independently via
-              its own endpoint (jobAPI.updateMatchWeights), not as part of
-              the job-posting submit. */}
-          {isEditing && (
-            <section id="section-matchWeights" className="pj-section" aria-labelledby="pj-h-weights">
-              <div className="pj-section-header">
-                <div className="pj-section-icon"><FaSlidersH /></div>
-                <div>
-                  <h2 id="pj-h-weights">{t("jobPosting.steps.matchWeights")}</h2>
-                  <p>{t("jobPosting.sections.matchWeightsSub")}</p>
-                </div>
-              </div>
-
+          {/* Outside the main <form>: weights save through their own endpoint
+              (jobAPI.updateMatchWeights) — immediately when editing, or right
+              after createJob succeeds when posting a new job. */}
+          {(
+            <section id="section-matchWeights" className="pj-section">
+              <CollapsibleBlock
+                id="pj-weights"
+                title={t("jobPosting.steps.matchWeights")}
+                summary={useCustomMatchWeights ? "Custom weights for this job" : "Using your default weights"}
+                icon={<FaSlidersH />}
+                open={matchWeightsOpen}
+                onToggle={() => setMatchWeightsOpen((open) => !open)}
+              >
               <div className="pj-field pj-field-full">
                 <label className="pj-toggle-row">
                   <input
@@ -1278,17 +1373,33 @@ export default function JobPostingForm({ initialJob = null, onSaved, onCancel })
                     {matchWeightsError && (
                       <span className="pj-field-error">{matchWeightsError}</span>
                     )}
-                    <MatchWeightsEditor
-                      initialWeights={matchWeightsOverride || matchWeightsEmployerDefault || CODE_FALLBACK_WEIGHTS}
-                      bounds={matchWeightBounds}
-                      onSave={handleSaveMatchWeightsOverride}
-                      onReset={matchWeightsOverride ? handleRemoveMatchWeightsOverride : undefined}
-                      resetLabel="Remove override (use my default)"
-                      busy={matchWeightsSaving}
-                    />
+                    {isEditing ? (
+                      <MatchWeightsEditor
+                        initialWeights={matchWeightsOverride || matchWeightsEmployerDefault || CODE_FALLBACK_WEIGHTS}
+                        bounds={matchWeightBounds}
+                        onSave={handleSaveMatchWeightsOverride}
+                        onReset={matchWeightsOverride ? handleRemoveMatchWeightsOverride : undefined}
+                        resetLabel="Remove override (use my default)"
+                        busy={matchWeightsSaving}
+                      />
+                    ) : (
+                      <>
+                        <MatchWeightsEditor
+                          initialWeights={matchWeightsEmployerDefault || CODE_FALLBACK_WEIGHTS}
+                          bounds={matchWeightBounds}
+                          hideSave
+                          onDraftChange={setNewJobWeights}
+                          busy={loading}
+                        />
+                        <p className="pj-field-hint">
+                          These weights are saved with the job when you post it. Total must be 100%.
+                        </p>
+                      </>
+                    )}
                   </>
                 )}
               </div>
+              </CollapsibleBlock>
             </section>
           )}
           </>

@@ -10,6 +10,8 @@ import useReopenApply from "../hooks/useReopenApply";
 import PageHero from "../components/PageHero";
 import MetricCard from "../components/MetricCard";
 import StateBlock from "../components/StateBlock";
+import Pagination from "../components/Pagination";
+import useMediaQuery from "../hooks/useMediaQuery";
 import Reveal from "../components/Reveal";
 import "../styles/dashboard.css";
 import { useTranslation } from "react-i18next";
@@ -70,6 +72,7 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [hasSkills, setHasSkills] = useState(true);
   const [recPage, setRecPage] = useState(1);
+  const isPhone = useMediaQuery("(max-width: 767px)");
   // Back from the Studio: reopen the Apply modal for that job with the new documents picked.
   const reopenApply = useReopenApply();
   const [applyModalJobId, setApplyModalJobId] = useState(reopenApply?.jobId || null);
@@ -480,6 +483,18 @@ export default function Dashboard() {
                   <div className="jsd-grid">
                     {recSlice.map((job) => <VacancyCard key={job._id} {...cardProps(job)} />)}
                   </div>
+                  {isPhone ? (
+                    <Pagination
+                      variant="card"
+                      idPrefix="dashboard-recommended"
+                      total={recommendedAll.length}
+                      page={recSafePage}
+                      pageSize={REC_PER_PAGE}
+                      showPageSize={false}
+                      label="jobs"
+                      onPageChange={setRecPage}
+                    />
+                  ) : (
                   <nav className="jsd-pager" aria-label={t("dashboard.pagerLabel")}>
                     <button
                       type="button"
@@ -499,6 +514,7 @@ export default function Dashboard() {
                       {t("dashboard.next")} <ArrowRight size={16} aria-hidden="true" />
                     </button>
                   </nav>
+                  )}
                 </>
               )}
             </div>

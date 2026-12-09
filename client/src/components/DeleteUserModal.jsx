@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { useTranslation } from "react-i18next";
 import { TriangleAlert } from "lucide-react";
 import AppModal from "./AppModal";
@@ -115,7 +116,7 @@ export default function DeleteUserModal({ user, onClose, onDeleted }) {
           <label htmlFor={`${uid}-reason`}>{t("superadmin.users.delete.reasonLabel")}</label>
           <select id={`${uid}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} required>
             <option value="">{t("superadmin.users.delete.reasonPlaceholder")}</option>
-            {DELETE_REASONS.map((key) => (
+            {alphabetize(DELETE_REASONS, (key) => t(`superadmin.users.delete.reasons.${key}`)).map((key) => (
               <option key={key} value={key}>{t(`superadmin.users.delete.reasons.${key}`)}</option>
             ))}
           </select>

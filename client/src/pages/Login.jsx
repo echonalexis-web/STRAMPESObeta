@@ -280,6 +280,14 @@ export default function Login() {
         return;
       }
 
+      // From the 3rd wrong password the server says how many attempts are left before the lock. It says so for
+      // unknown usernames too, so this does not reveal whether an account exists.
+      if (err?.response?.status === 400 && Number.isFinite(data?.attemptsRemaining)) {
+        showError(`${t("login.invalidCredentials")} ${t("login.attemptsLeft", { count: data.attemptsRemaining })}`);
+        setLoading(false);
+        return;
+      }
+
       // With the username feature on, a wrong password and a temporary lock
       // look identical on purpose (the server says the same thing for both),
       // so one message explains both and the way out.

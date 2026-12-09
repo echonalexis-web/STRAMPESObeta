@@ -3,7 +3,10 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Archive, ChevronDown, MapPin } from "lucide-react";
 import Avatar from "./Avatar";
-import { candidateLink, durationParts, hasApplicants, percentOf, showFunnelBars, statusKey, statusTone } from "../utils/archivedJobs";
+import StatusChip from "./ArchivedStatusChip";
+import ArchivedJobCardCompact from "./ArchivedJobCardCompact";
+import useMediaQuery from "../hooks/useMediaQuery";
+import { candidateLink, durationParts, hasApplicants, percentOf, showFunnelBars } from "../utils/archivedJobs";
 
 // One archived posting. Everything shown comes from the server (status, close reason,
 // funnel, duration, hired people); nothing here decides a rule.
@@ -27,11 +30,6 @@ function Duration({ days }) {
   const parts = durationParts(days);
   if (!parts) return null;
   return <>{parts.key === "lessThanDay" ? t("employerDashboard.archived.lessThanDay") : t("employerDashboard.archived.daysOpen", { count: parts.count })}</>;
-}
-
-function StatusChip({ status }) {
-  const { t } = useTranslation();
-  return <span className={`ed-arch-chip ed-arch-chip--${statusTone(status)}`}>{t(`employerDashboard.archived.status.${statusKey(status)}`)}</span>;
 }
 
 function Facts({ item }) {
@@ -154,6 +152,9 @@ export default function ArchivedJobRow({ item, onViewApplicants }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const reportId = useId();
+  const isPhone = useMediaQuery("(max-width: 767px)");
+  // Phones: a compact card; its report opens in a bottom sheet instead of expanding under the row.
+  if (isPhone) return <ArchivedJobCardCompact item={item} onViewApplicants={onViewApplicants} />;
   return (
     <li className={`ed-arch-item ${open ? "is-open" : ""}`}>
       <div className="ed-arch-row">

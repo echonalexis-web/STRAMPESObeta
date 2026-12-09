@@ -19,6 +19,7 @@ const { buildInsights } = require("../services/userInsightsService");
 const { buildDirectoryQuery } = require("../utils/userDirectoryQuery");
 const { getDirectoryCounts, getRowDetails } = require("../services/userDirectoryService");
 const { toCsv } = require("../utils/csv");
+const { guardPesoAssessment } = require("../utils/pesoAssessmentGuard");
 const { exportFileName, formatManilaDate } = require("../services/exports/exportKit");
 const {
   MUNICIPALITY_LABELS,
@@ -1212,5 +1213,56 @@ exports.changeUserDateOfBirth = async (req, res) => {
     return res.json({ message: "Date of birth updated.", ageTier: dob.tier });
   } catch (error) {
     return sendError(res, error);
+  }
+};
+
+// ---------- Admin: NSRP Form 1 "For use of PESO only" block ----------
+// Staff-only. The assessor's printed name is typed by staff (it is not the caller's
+// account), and assessedAt is stamped here, never taken from the body. The audit
+// entry keeps the programs and the previous programs only, not the assessor name.
+exports.updatePesoAssessment = async (req, res) => {
+  try {
+    const checked = guardPesoAssessment(req.body);
+    if (!checked.ok) return res.status(400).json(checked.error);
+    const { eligibleFor, othersLabel, assessedBy } = checked.value;
+
+    const target = await User.findById(req.params.id).select("role");
+    if (!target || target.role !== "jobseeker") return res.status(404).json({ message: "Jobseeker not found" });
+
+    const assessedAt = new Date();
+    // new:false returns the profile as it was before this save, so the audit row can
+    // record the previous programs without a second read.
+    const previous = await JobseekerProfile.findOneAndUpdate(
+      { userId: target._id },
+      {
+        $set: {
+          "pesoAssessment.eligibleFor": eligibleFor,
+          "pesoAssessment.othersLabel": othersLabel,
+          "pesoAssessment.assessedBy": assessedBy,
+          "pesoAssessment.assessedAt": assessedAt,
+        },
+      },
+      { new: false, upsert: true, projection: "pesoAssessment.eligibleFor" }
+    );
+
+    await runPostCommit("peso_assessment.audit", { req, resourceType: "user", resourceId: req.params.id }, () => logAuditEvent({
+      req,
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: "admin.peso_assessment.updated",
+      targetUserId: target._id,
+      targetType: "user",
+      targetId: String(target._id),
+      severity: "info",
+      metadata: {
+        eligibleFor,
+        othersLabel,
+        previousEligibleFor: (previous && previous.pesoAssessment && previous.pesoAssessment.eligibleFor) || [],
+      },
+    }));
+
+    return res.json({ message: "PESO assessment saved.", pesoAssessment: { eligibleFor, othersLabel, assessedBy, assessedAt } });
+  } catch (error) {
+    return sendError(res, error, "Failed to save the PESO assessment");
   }
 };

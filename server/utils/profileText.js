@@ -20,4 +20,29 @@ const tidyNamedList = (list) => {
   );
 };
 
-module.exports = { tidyText, tidyCitizenship, tidyNamedList, MAX_CITIZENSHIP, MAX_LIST_NAME };
+// jobPreferences[] (NSRP Form 1 Rev 3 "Preferred occupation and industry", three rows):
+// trim each entry, drop rows with neither field, keep at most three.
+const MAX_JOB_PREFERENCES = 3;
+const MAX_JOB_PREFERENCE_TEXT = 120;
+const tidyJobPreferences = (list) => {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((entry) => entry && typeof entry === "object")
+    .map((entry) => ({
+      occupation: tidyText(entry.occupation, MAX_JOB_PREFERENCE_TEXT),
+      industry: tidyText(entry.industry, MAX_JOB_PREFERENCE_TEXT),
+    }))
+    .filter((row) => row.occupation || row.industry)
+    .slice(0, MAX_JOB_PREFERENCES);
+};
+
+module.exports = {
+  tidyText,
+  tidyCitizenship,
+  tidyNamedList,
+  tidyJobPreferences,
+  MAX_CITIZENSHIP,
+  MAX_LIST_NAME,
+  MAX_JOB_PREFERENCES,
+  MAX_JOB_PREFERENCE_TEXT,
+};

@@ -1,141 +1,29 @@
-import React, { useState, useEffect, useRef, useMemo, useId } from 'react';
+import React, { useState, useRef, useMemo, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../styles/jobSearchFilters.css';
 import { FaSlidersH } from 'react-icons/fa';
 import JobSearchBox from './JobSearchBox';
+import FilterFields, { MustHavesField } from './FilterFields';
+import MobileFiltersSheet from './MobileFiltersSheet';
+import useMediaQuery from '../hooks/useMediaQuery';
 import { useSystemOptions } from '../hooks/useSystemOptions';
 import { JOB_TYPES as JOB_TYPES_FALLBACK } from '../constants/jobTypes';
 import { VALID_INDUSTRIES as INDUSTRIES_FALLBACK } from '../constants/industries';
 import IndustriesFilterModal from './IndustriesFilterModal';
 import { normalizeIndustries } from '../utils/industrySelection';
-import {
-  SALARY_CHIPS,
-  cleanSalaryInput,
-  salaryValue,
-  isSalaryRangeInvalid,
-  activeSalaryChip,
-  salarySummaryParts,
-} from '../utils/salaryRange';
+import { flattenLocations } from '../utils/flattenLocations';
+import { isSalaryRangeInvalid } from '../utils/salaryRange';
 import { activeFilterKeys, clearedFilters } from '../utils/jobFilters';
 
-const SORT_OPTIONS = [
-  { value: '', key: 'best' },
-  { value: 'newest', key: 'newest' },
-  { value: 'salary', key: 'salary' },
-];
-
-const formatPeso = (value) => `₱${Number(value).toLocaleString('en-PH')}`;
-
-/* ─── Flatten PH locations JSON ─── */
-function flattenLocations(rawData) {
-  const locations = [];
-  try {
-    Object.entries(rawData).forEach(([regionCode, regionData]) => {
-      const regionName = regionData?.region_name || regionCode;
-      const provinces = regionData?.province_list || {};
-      Object.entries(provinces).forEach(([provinceName, provinceData]) => {
-        const municipalities = provinceData?.municipality_list || {};
-        Object.keys(municipalities).forEach((municipalityName) => {
-          const city = municipalityName
-            .split(' ')
-            .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
-            .join(' ');
-          locations.push(`${city}, ${provinceName}, ${regionName}`);
-        });
-      });
-    });
-  } catch (e) {
-    console.error('Error parsing PH locations:', e);
-  }
-  return locations;
-}
-
-/* ─── Typed salary range: Min / Max boxes plus common-range chips ─── */
-function SalaryRangeSetter({ min, max, onChange, minRef }) {
-  const { t } = useTranslation();
-  const labelId = useId();
-  const chipsLabelId = useId();
-  const errorId = useId();
-  const lo = salaryValue(min);
-  const hi = salaryValue(max);
-  const invalid = isSalaryRangeInvalid(lo, hi);
-  const pressed = activeSalaryChip(lo, hi);
-  const parts = salarySummaryParts(lo, hi);
-  const summary = parts.kind === 'any'
-    ? t('jobBoard.filters.summary.any')
-    : parts.kind === 'from'
-      ? t('jobBoard.filters.summary.from', { min: formatPeso(parts.min) })
-      : parts.kind === 'upTo'
-        ? t('jobBoard.filters.summary.upTo', { max: formatPeso(parts.max) })
-        : t('jobBoard.filters.summary.between', { min: formatPeso(parts.min), max: formatPeso(parts.max) });
-
-  const box = (value, which, ariaKey, placeholderKey, ref) => (
-    <span className={`jsf-money ${invalid ? 'is-invalid' : ''}`}>
-      <span className="jsf-money__sign" aria-hidden="true">₱</span>
-      <input
-        ref={ref}
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={7}
-        className="jsf-money__input"
-        placeholder={t(placeholderKey)}
-        aria-label={t(ariaKey)}
-        aria-invalid={invalid ? 'true' : undefined}
-        aria-describedby={invalid ? errorId : undefined}
-        value={value}
-        onChange={(e) => onChange(
-          which === 'min' ? cleanSalaryInput(e.target.value) : lo,
-          which === 'max' ? cleanSalaryInput(e.target.value) : hi,
-        )}
-      />
-    </span>
-  );
-
-  return (
-    <>
-      <div className="jsf-field jsf-field--salary">
-        <div className="jsf-label-row">
-          <span className="jsf-label" id={labelId}>{t('jobBoard.filters.salary')}</span>
-          <span className="jsf-salary-summary">{summary}</span>
-        </div>
-        <div className="jsf-salary-boxes" role="group" aria-labelledby={labelId}>
-          {box(lo, 'min', 'jobBoard.filters.minAria', 'jobBoard.filters.min', minRef)}
-          <span className="jsf-salary-to">{t('jobBoard.filters.to')}</span>
-          {box(hi, 'max', 'jobBoard.filters.maxAria', 'jobBoard.filters.max')}
-        </div>
-        {invalid && (
-          <p className="ds-field__error jsf-salary-error" id={errorId} role="alert">
-            {t('jobBoard.filters.salaryInvalid')}
-          </p>
-        )}
-      </div>
-
-      <div className="jsf-ranges" role="group" aria-labelledby={chipsLabelId}>
-        <span className="jsf-ranges__label" id={chipsLabelId}>{t('jobBoard.filters.ranges.title')}</span>
-        <div className="jsf-ranges__chips">
-          {SALARY_CHIPS.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              className={`jsf-chip ${pressed === chip.id ? 'is-pressed' : ''}`}
-              aria-pressed={pressed === chip.id}
-              onClick={() => onChange(chip.min, chip.max, { immediate: true })}
-            >
-              {t(`jobBoard.filters.ranges.${chip.id}`)}
-            </button>
-          ))}
-        </div>
-      </div>
-    </>
-  );
-}
+// Phones: the refinements open in a bottom sheet instead of expanding in the page.
+const PHONE_QUERY = '(max-width: 767px)';
 
 /* ─── Component ─── */
 // `visitor`: the signed-out public list. There is no match score to sort by and no
 // qualification checklist to filter on, so those two controls are not shown.
 const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, preferredIndustries = [], mustHaveHiddenCount = 0, visitor = false }) => {
   const { t } = useTranslation();
+  const isPhone = useMediaQuery(PHONE_QUERY);
   // Admin-maintainable catalogs (item 11) — live from the server, with the
   // old hardcoded lists as a fallback for first paint / offline.
   const { options: JOB_TYPES } = useSystemOptions('jobType', { fallback: JOB_TYPES_FALLBACK, extra: ['Remote'] });
@@ -148,47 +36,17 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
 
   const ids = {
     keyword: useId(),
-    location: useId(),
-    jobType: useId(),
-    sort: useId(),
-    industriesLabel: useId(),
-    industriesBtn: useId(),
     panel: useId(),
   };
 
-  const [locationQuery, setLocationQuery] = useState(filters.location || '');
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const locationRef = useRef(null);
   const minRef = useRef(null);
   // Narrow containers: everything except the keyword search lives in a
   // collapsible panel (always shown when wide, via CSS).
   const [panelOpen, setPanelOpen] = useState(false);
   const toggleRef = useRef(null);
-
-  // Keep location input in sync when parent resets filters externally
-  useEffect(() => {
-    setLocationQuery(filters.location || '');
-  }, [filters.location]);
-
-  // Location autocomplete suggestions
-  const suggestions = useMemo(() => {
-    if (!locationQuery.trim()) return [];
-    const query = locationQuery.toLowerCase();
-    return locations
-      .filter((loc) => loc.toLowerCase().includes(query))
-      .slice(0, 8);
-  }, [locationQuery, locations]);
-
-  // Close suggestions on outside click
-  useEffect(() => {
-    const handleClick = (e) => {
-      if (locationRef.current && !locationRef.current.contains(e.target)) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
+  // Phones: the bottom sheet. Switching to a wide screen closes it and shows the inline panel again.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  if (!isPhone && sheetOpen) setSheetOpen(false);
 
   /* ─── Helpers ─── */
   const updateFilter = (key, value) => {
@@ -228,17 +86,13 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
     commit({ ...filters, industry: next });
   };
 
-  const handleLocationChange = (e) => {
-    const val = e.target.value;
-    setLocationQuery(val);
-    updateFilter('location', val);
-    setShowSuggestions(true);
-  };
-
-  const pickLocation = (loc) => {
-    setLocationQuery(loc);
-    setShowSuggestions(false);
-    commit({ ...filters, location: loc });
+  // "Show results" in the phone sheet: apply the draft in one go and close. An inverted salary range
+  // keeps the sheet open (the error under the salary boxes explains why).
+  const applyFromSheet = (draft) => {
+    if (isSalaryRangeInvalid(draft.salaryMin, draft.salaryMax)) return false;
+    commit(draft);
+    setSheetOpen(false);
+    return true;
   };
 
   /* ─── Submit / Clear ─── */
@@ -261,13 +115,9 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
     runSearch(filters, { focusOnInvalid: true });
   };
 
-  // Esc: first dismiss the location suggestions, then collapse the panel.
+  // Esc collapses the panel (the location suggestions take the first Esc themselves).
   const handleKeyDown = (e) => {
     if (e.key !== 'Escape') return;
-    if (showSuggestions && suggestions.length > 0) {
-      setShowSuggestions(false);
-      return;
-    }
     if (panelOpen) {
       e.stopPropagation();
       closePanel();
@@ -275,8 +125,6 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
   };
 
   const handleClear = () => {
-    setLocationQuery('');
-    setShowSuggestions(false);
     const next = clearedFilters(filters);
     if (onChange) onChange(next);
     if (onSearch) onSearch(next);
@@ -290,7 +138,7 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
   return (
     <>
     <form
-      className="job-search-filters"
+      className={`job-search-filters${isPhone ? ' jsf--sheet' : ''}`}
       role="search"
       aria-label={t('jobBoard.filtersLabel')}
       onSubmit={handleSubmit}
@@ -319,9 +167,10 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
         type="button"
         ref={toggleRef}
         className="ds-btn ds-btn--secondary jsf-toggle"
-        aria-expanded={panelOpen}
-        aria-controls={ids.panel}
-        onClick={() => setPanelOpen((open) => !open)}
+        {...(isPhone
+          ? { 'aria-haspopup': 'dialog', 'aria-expanded': sheetOpen }
+          : { 'aria-expanded': panelOpen, 'aria-controls': ids.panel })}
+        onClick={() => (isPhone ? setSheetOpen(true) : setPanelOpen((open) => !open))}
       >
         <FaSlidersH aria-hidden="true" />
         <span>{t('jobBoard.filters.filtersButton')}</span>
@@ -333,114 +182,24 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
         )}
       </button>
 
-      {/* Refinements — collapsible in narrow containers, static when wide */}
+      {/* Refinements — collapsible in narrow containers, static when wide. Phones have the sheet instead. */}
+      {!isPhone && (
       <div id={ids.panel} className={`jsf-panel ${panelOpen ? 'is-open' : ''}`}>
-        <div className="jsf-grid">
-          <div className="jsf-field jsf-field--location" ref={locationRef}>
-            <label className="jsf-label" htmlFor={ids.location}>{t('jobBoard.filters.location')}</label>
-            <div className="filter-location-wrapper">
-              <input
-                id={ids.location}
-                type="text"
-                name="location"
-                className="ds-input filter-input filter-location"
-                placeholder={t('jobBoard.filters.locationPlaceholder')}
-                value={locationQuery}
-                onChange={handleLocationChange}
-                onFocus={() => locationQuery.trim() && setShowSuggestions(true)}
-              />
-              {showSuggestions && suggestions.length > 0 && (
-                <ul className="location-suggestions">
-                  {suggestions.map((loc) => (
-                    <li key={loc} onMouseDown={() => pickLocation(loc)}>
-                      {loc}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          <div className="jsf-field jsf-field--jobtype">
-            <label className="jsf-label" htmlFor={ids.jobType}>{t('jobBoard.filters.jobType')}</label>
-            <select
-              id={ids.jobType}
-              name="jobType"
-              className="ds-input filter-select"
-              value={filters.jobType || ''}
-              onChange={(e) => commit({ ...filters, jobType: e.target.value })}
-            >
-              <option value="">{t('jobBoard.filters.allJobTypes')}</option>
-              {JOB_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="jsf-field jsf-field--sort">
-            <label className="jsf-label" htmlFor={ids.sort}>{t('jobBoard.filters.sortBy')}</label>
-            <select
-              id={ids.sort}
-              name="sortBy"
-              className="ds-input filter-select"
-              value={filters.sortBy || (visitor ? 'newest' : '')}
-              onChange={(e) => commit({ ...filters, sortBy: e.target.value })}
-            >
-              {(visitor ? SORT_OPTIONS.filter((opt) => opt.value) : SORT_OPTIONS).map((opt) => (
-                <option key={opt.key} value={opt.value}>
-                  {t(`jobBoard.filters.sort.${opt.key}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="jsf-field jsf-field--industries">
-            <span className="jsf-label" id={ids.industriesLabel}>{t('jobBoard.filters.industries')}</span>
-            <button
-              type="button"
-              id={ids.industriesBtn}
-              className="ds-btn ds-btn--secondary filter-industries-btn"
-              aria-haspopup="dialog"
-              aria-labelledby={`${ids.industriesLabel} ${ids.industriesBtn}`}
-              onClick={() => setIndustriesOpen(true)}
-            >
-              <FaSlidersH aria-hidden="true" />
-              <span>{t('jobBoard.industries.button')}</span>
-              {selectedIndustries.length > 0 && (
-                <span className="ds-badge ds-badge--gold jsf-count">
-                  {selectedIndustries.length}
-                  <span className="ds-sr-only"> {t('jobBoard.filters.selectedSr')}</span>
-                </span>
-              )}
-            </button>
-          </div>
-
-          <SalaryRangeSetter
-            min={filters.salaryMin}
-            max={filters.salaryMax}
-            minRef={minRef}
-            onChange={(nextMin, nextMax, { immediate = false } = {}) => {
-              const next = { ...filters, salaryMin: nextMin, salaryMax: nextMax };
-              if (immediate) commit(next);
-              else if (onChange) onChange(next);
-            }}
-          />
-        </div>
+        <FilterFields
+          filters={filters}
+          onChange={(next) => onChange && onChange(next)}
+          onCommit={commit}
+          locations={locations}
+          jobTypes={JOB_TYPES}
+          visitor={visitor}
+          minRef={minRef}
+          selectedIndustries={selectedIndustries}
+          onOpenIndustries={() => setIndustriesOpen(true)}
+        />
 
         <div className="jsf-footer">
           {!visitor && (
-          <label className="must-haves-switch">
-            <input
-              type="checkbox"
-              checked={mustHavesOn}
-              onChange={(e) => {
-                commit({ ...filters, onlyMeetsRequired: e.target.checked });
-              }}
-            />
-            <span>{t('jobBoard.filters.mustHaves')}</span>
-          </label>
+            <MustHavesField checked={mustHavesOn} onChange={(on) => commit({ ...filters, onlyMeetsRequired: on })} />
           )}
           {!visitor && mustHavesOn && mustHaveHiddenCount > 0 && (
             <span className="must-haves-hidden-count">
@@ -459,15 +218,32 @@ const JobSearchFilters = ({ filters = {}, onChange, onSearch, phLocationsData, p
           </button>
         </div>
       </div>
+      )}
     </form>
-    <IndustriesFilterModal
-      isOpen={industriesOpen}
-      onClose={() => setIndustriesOpen(false)}
-      selected={selectedIndustries}
-      preferred={preferredIndustries}
-      options={INDUSTRIES}
-      onApply={applyIndustries}
-    />
+    {isPhone ? (
+      sheetOpen && (
+        <MobileFiltersSheet
+          filters={filters}
+          onApply={applyFromSheet}
+          onClose={() => setSheetOpen(false)}
+          locations={locations}
+          jobTypes={JOB_TYPES}
+          industryOptions={INDUSTRIES}
+          preferredIndustries={preferredIndustries}
+          visitor={visitor}
+          mustHaveHiddenCount={mustHaveHiddenCount}
+        />
+      )
+    ) : (
+      <IndustriesFilterModal
+        isOpen={industriesOpen}
+        onClose={() => setIndustriesOpen(false)}
+        selected={selectedIndustries}
+        preferred={preferredIndustries}
+        options={INDUSTRIES}
+        onApply={applyIndustries}
+      />
+    )}
     </>
   );
 };

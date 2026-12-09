@@ -22,7 +22,7 @@ const EXPERIENCE_CHIPS = [
   { value: "5", label: "5+ years" },
 ];
 
-export default function BasicRequirements({ value, onChange, disabled = false }) {
+export default function BasicRequirements({ value, onChange, disabled = false, hideHead = false }) {
   const { t } = useTranslation();
   const form = useMemo(() => ({ ...EMPTY_BASIC_REQUIREMENTS, ...(value || {}) }), [value]);
   const issues = validateBasicRequirements(form);
@@ -80,13 +80,16 @@ export default function BasicRequirements({ value, onChange, disabled = false })
   return (
     <div className="br-block">
       <div className="br-block-head">
-        <div>
-          <h3 className="br-title">Basic eligibility</h3>
-          <p className="br-subtitle">
-            Age, education and experience gates. Leave a field blank and it simply
-            isn&rsquo;t used when matching &mdash; it won&rsquo;t count against anyone.
-          </p>
-        </div>
+        {/* hideHead: the folded section above already carries the title and the one-line summary. */}
+        {hideHead ? <span /> : (
+          <div>
+            <h3 className="br-title">Basic eligibility</h3>
+            <p className="br-subtitle">
+              Age, education and experience gates. Leave a field blank and it simply
+              isn&rsquo;t used when matching &mdash; it won&rsquo;t count against anyone.
+            </p>
+          </div>
+        )}
         <button
           type="button"
           className="br-quick-btn"

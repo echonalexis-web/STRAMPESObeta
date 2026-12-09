@@ -9,7 +9,11 @@ export const SUGGEST_MIN_CHARS = 2;
 /* ─── URL <-> filters ─── */
 
 // Only set filters are written, so a clean board has a clean URL.
-export const serializeFilters = (filters = {}, page = 1) => {
+// `sectionPages` ({ prefPage, closePage }) are the Browse Jobs section pagers; `page` is the "other" one.
+// The Browse Jobs tab in the URL: ?tab=preferred | close | all.
+export const SECTION_TABS = ["preferred", "close", "all"];
+
+export const serializeFilters = (filters = {}, page = 1, sectionPages = {}) => {
   const params = new URLSearchParams();
   const q = String(filters.q || "").trim();
   if (q) params.set("q", q);
@@ -26,7 +30,22 @@ export const serializeFilters = (filters = {}, page = 1) => {
     params.set("onlyMeetsRequired", "true");
   }
   if (Number(page) > 1) params.set("page", String(Math.floor(Number(page))));
+  if (SECTION_TABS.includes(sectionPages.tab)) params.set("tab", sectionPages.tab);
+  for (const key of ["prefPage", "closePage"]) {
+    if (Number(sectionPages[key]) > 1) params.set(key, String(Math.floor(Number(sectionPages[key]))));
+  }
   return params;
+};
+
+// Section pages from the URL; missing or junk values are page 1.
+export const parseSectionPages = (searchParams) => {
+  const params = searchParams instanceof URLSearchParams ? searchParams : new URLSearchParams(searchParams || "");
+  const read = (key) => {
+    const n = Math.floor(Number(params.get(key)));
+    return Number.isFinite(n) && n > 1 ? n : 1;
+  };
+  const tab = params.get("tab");
+  return { prefPage: read("prefPage"), closePage: read("closePage"), page: read("page"), tab: SECTION_TABS.includes(tab) ? tab : null };
 };
 
 export const parseFilters = (searchParams) => {

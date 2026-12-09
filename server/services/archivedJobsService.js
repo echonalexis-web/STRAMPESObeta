@@ -10,8 +10,8 @@
 
 const DAY_MS = 86400000;
 
-const QUALIFIED_STATUSES = ["under_review", "reviewed", "shortlisted", "approved", "hired", "accepted"];
-const SHORTLISTED_STATUSES = ["shortlisted", "approved", "hired", "accepted"];
+const QUALIFIED_STATUSES = ["under_review", "reviewed", "shortlisted", "interview_scheduled", "interviewed", "approved", "hired", "accepted"];
+const SHORTLISTED_STATUSES = ["shortlisted", "interview_scheduled", "interviewed", "approved", "hired", "accepted"];
 const HIRED_STATUSES = ["hired", "accepted"];
 
 const STATUSES = ["filled", "closed_manually", "expired", "auto_closed", "closed"];

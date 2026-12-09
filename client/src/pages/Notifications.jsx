@@ -247,14 +247,16 @@ export default function Notifications() {
         </section>
       )}
 
-      <Pagination
-        {...pager.paginationProps}
-        variant="card"
-        idPrefix="notifications"
-        label={t("pagination.items.notifications")}
-        disabled={loading}
-        scrollTargetRef={pageRef}
-      />
+      <div className="notifications-page__pager">
+        <Pagination
+          {...pager.paginationProps}
+          variant="card"
+          idPrefix="notifications"
+          label={t("pagination.items.notifications")}
+          disabled={loading}
+          scrollTargetRef={pageRef}
+        />
+      </div>
     </main>
   );
 }

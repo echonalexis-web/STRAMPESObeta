@@ -3,6 +3,7 @@ const { getActiveValues } = require("../services/systemOptionService");
 const { getFormat } = require("../data/governmentIdFormats");
 const { logAuditEvent } = require("../services/auditService");
 const { sendError } = require("../utils/sendError");
+const { hashIdNumber, maskIdNumber } = require("../services/idVerification/numberHash");
 
 exports.getIdFormats = async (_req, res) => {
   try {
@@ -24,7 +25,12 @@ exports.confirmIdOcr = async (req, res) => {
     }
     // Advisory formats never reject a legitimate card with a newer layout.
     const saved = await User.findOneAndUpdate({ _id: req.user.id || req.user._id, role: "jobseeker", "governmentIdOcr.runId": runId, "governmentIdOcr.status": "done" }, {
-      $set: { governmentIdType, governmentIdNumber: governmentIdNumber.trim(), governmentIdTypeOther: null, "governmentIdOcr.confirmedAt": new Date() },
+      // A changed type or number goes back to the PESO officer for review.
+    $set: {
+      governmentIdType, governmentIdNumber: governmentIdNumber.trim(), governmentIdTypeOther: null, "governmentIdOcr.confirmedAt": new Date(),
+      governmentIdNumberMasked: maskIdNumber(governmentIdNumber), governmentIdNumberHash: hashIdNumber(governmentIdNumber),
+      governmentIdVerificationStatus: "pending_review", governmentIdRejectionReason: null, governmentIdReviewedAt: null, governmentIdReviewedBy: null,
+    },
     }, { new: true }).select("governmentIdType governmentIdNumber governmentIdOcr");
     if (!saved) return res.status(409).json({ message: "This ID has changed. Refresh and review the latest upload." });
     await logAuditEvent({ req, actorId: req.user.id, actorRole: req.user.role, action: "user.id.ocr_confirmed", targetType: "user", targetId: String(saved._id) });

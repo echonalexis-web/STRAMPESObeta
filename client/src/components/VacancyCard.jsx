@@ -7,6 +7,7 @@ import { FaUsers, FaStar, FaHeart, FaCheck, FaTimes, FaChevronDown } from "react
 import { tierForPercent } from "../utils/qualifications";
 import { compactCardModel, clampPercent } from "../utils/vacancyCompact";
 import useMediaQuery from "../hooks/useMediaQuery";
+import { vacancyStatusLabel } from "../utils/vacancyStatus";
 import "../styles/vacancy-card.css";
 
 // Phones: the compact layout is used below this width, and only when the
@@ -98,16 +99,22 @@ export default function VacancyCard({
   const tierLabel = hasChecklist ? `${checklist.tier} match` : "Estimated fit";
   const applicantCount = Number(job?.applicationCount || 0);
   const posted = timeAgo(job?.createdAt);
+  const totalSlots = Number(job?.slots ?? 0);
   const openings = Number(job?.remainingSlots ?? job?.slots ?? 0);
+  const statusLabel = vacancyStatusLabel(job);
 
   const salaryText = job?.salary
     ? (/^\s*(₱|php)/i.test(String(job.salary)) ? String(job.salary) : `₱${job.salary}`)
     : "Salary negotiable";
+  // Remaining slots sit next to the applicant count in the footer, not in the facts line.
+  const slotsText = totalSlots > 0
+    ? `${openings} of ${totalSlots} slot${totalSlots === 1 ? "" : "s"} left`
+    : (openings > 0 ? `${openings} opening${openings === 1 ? "" : "s"}` : null);
   const facts = [
     formatLocationLine(job?.location),
     salaryText,
     job?.jobType || "Full-time",
-    openings > 0 ? `${openings} opening${openings === 1 ? "" : "s"}` : null,
+    statusLabel !== "Open" ? statusLabel : null,
   ].filter(Boolean).join("  ·  ");
 
   const clickable = !preview && typeof onOpen === "function";
@@ -254,10 +261,11 @@ export default function VacancyCard({
           </div>
           <p className="vac-c-counts">
             {visitor ? (
-              posted ? t("vacancy.compact.postedAgo", { posted }) : null
+              [slotsText, posted ? t("vacancy.compact.postedAgo", { posted }) : null].filter(Boolean).join(" · ") || null
             ) : (
               <>
                 <FaUsers aria-hidden="true" /> {t("vacancy.compact.applicants", { count: applicantCount })}
+                {slotsText ? ` · ${slotsText}` : ""}
                 {posted ? ` · ${t("vacancy.compact.postedAgo", { posted })}` : ""}
               </>
             )}
@@ -379,7 +387,7 @@ export default function VacancyCard({
 
       <div className="vac-footer">
         <span className="vac-footer-meta">
-          {publicView || visitor ? (posted ? `Posted ${posted}` : null) : (<><FaUsers aria-hidden="true" /> {applicantCount} applied{posted ? ` · posted ${posted}` : ""}</>)}
+          {publicView || visitor ? ([slotsText, posted ? `Posted ${posted}` : null].filter(Boolean).join(" · ") || null) : (<><FaUsers aria-hidden="true" /> {applicantCount} applied{slotsText ? ` · ${slotsText}` : ""}{posted ? ` · posted ${posted}` : ""}</>)}
         </span>
         {!preview && (
           <div className="vac-actions" onClick={(event) => event.stopPropagation()}>

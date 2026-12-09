@@ -3046,3 +3046,16 @@ body:has(.ep-page) {
   outline: 3px solid var(--ds-focus, #0b704b);
   outline-offset: 2px;
 }
+/* Link-style button under the exam date input: go back to the CSE exam date list. */
+.eligibility-date-back {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0d7a3d;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}

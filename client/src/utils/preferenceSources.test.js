@@ -11,7 +11,7 @@ const editProfile = read("../pages/EditProfile.jsx");
 const constants = read("../constants/jobTypes.js");
 
 test("the work setup list is defined once, in the shared constants", () => {
-  assert.match(constants, /export const WORK_NATURE_OPTIONS = \["Onsite", "Remote", "Hybrid"\]/);
+  assert.match(constants, /export const WORK_NATURE_OPTIONS = \["Hybrid", "Onsite", "Remote"\]/);
   for (const [name, src] of [["onboarding", onboarding], ["edit profile", editProfile]]) {
     assert.match(src, /WORK_NATURE_OPTIONS[^;]*from "(\.\.\/)+constants\/jobTypes"/s, name);
     assert.doesNotMatch(src, /const WORK_NATURE_OPTIONS\s*=/, `${name} must not redefine the list`);

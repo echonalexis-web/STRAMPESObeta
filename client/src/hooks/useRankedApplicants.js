@@ -10,6 +10,8 @@ import { employerAPI } from "../services/api";
 // the employer's current sort/filter choice.
 export const useRankedApplicants = (jobId, { sortBy = "match", onlyMeetsRequired = false } = {}) => {
   const [applicants, setApplicants] = useState([]);
+  // Which job the rows above belong to, so a newly opened job never shows the previous job's applicants.
+  const [loadedFor, setLoadedFor] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [total, setTotal] = useState(0);
@@ -25,6 +27,7 @@ export const useRankedApplicants = (jobId, { sortBy = "match", onlyMeetsRequired
     try {
       const response = await employerAPI.getRankedApplicants(jobId, params || { sortBy, onlyMeetsRequired });
       setApplicants(response.data.applicants || []);
+      setLoadedFor(jobId);
       setTotal(response.data.total || 0);
       setFilteredTotal(response.data.filteredTotal ?? response.data.total ?? 0);
       setDisqualifiedCount(response.data.disqualifiedCount || 0);
@@ -40,5 +43,14 @@ export const useRankedApplicants = (jobId, { sortBy = "match", onlyMeetsRequired
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, sortBy, onlyMeetsRequired]);
 
-  return { applicants, loading, error, total, filteredTotal, disqualifiedCount, refetch: fetchRankedApplicants };
+  const current = !jobId || loadedFor === jobId;
+  return {
+    applicants: current ? applicants : [],
+    loading: loading || (!!jobId && !current && !error),
+    error,
+    total,
+    filteredTotal,
+    disqualifiedCount,
+    refetch: fetchRankedApplicants,
+  };
 };

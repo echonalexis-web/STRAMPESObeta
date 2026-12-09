@@ -6,7 +6,7 @@
   padding: var(--ds-space-4);
   border-top: 1px solid var(--ds-border);
 }
-.pager--card { margin: var(--ds-space-4) 0 112px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); background: var(--ds-surface); }
+.pager--card { margin: var(--ds-space-4) 0 0; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); background: var(--ds-surface); }
 .pager__size { display: inline-flex; align-items: center; gap: var(--ds-space-2); font-size: var(--ds-text-sm); color: var(--ds-muted); }
 .pager .pager__size select {
   width: auto;
@@ -47,10 +47,60 @@
 .pager__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .pager__btn.is-current { background: var(--ds-green-deep); border-color: var(--ds-green-deep); color: #fff; cursor: default; }
 .pager__compact { display: none; font-size: var(--ds-text-sm); font-weight: 600; color: var(--ds-text); padding: 0 var(--ds-space-2); white-space: nowrap; }
-@media (max-width: 559px) {
+.pager__step-short { display: none; }
+
+@media (max-width: 767.98px) {
+  body.has-float-clearance::after {
+    content: "";
+    display: block;
+    height: calc(184px + 16px + env(safe-area-inset-bottom, 0px)); /* floating button stack + 16px */
+  }
+}
+
+/* Phones (under 768px): ONE card on every screen, same markup and spacing, always shown (empty, one page or
+   many). Row 1 is a 3-column grid: Prev | "Page x of y" over "Showing a to b of n" / "No results" | Next.
+   One row tall: there is no "Rows per page" on phones, each list uses a fixed page size there. The card is as wide as the column it sits in
+   (width 100%, min-width 0, no viewport units, no negative margins), so it lines up with the cards above.
+   The floating language / help / chat buttons stay where they are. Only when the page scrolls, the end of the
+   page gets room equal to their stack height plus 16px (useFloatingClearance puts the class on <body>), so they
+   never cover Next or the select; a page that fits the screen gets no extra space. */
+@media (max-width: 767.98px) {
+  .pager {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "prev info next"
+      "prev summary next";
+    align-items: center;
+    gap: 2px 12px;
+    padding: 12px;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .pager--card {
+    width: 100%;
+    margin: 16px 0 0;
+    border-radius: 18px;
+  }
+  .pager__nav { display: contents; }
+  .pager__btn--prev { grid-area: prev; }
+  .pager__btn--next { grid-area: next; }
+  .pager__compact { grid-area: info; justify-self: center; display: block; padding: 0; font-size: 14px; font-weight: 700; color: var(--ds-text); text-align: center; }
+  .pager__summary { grid-area: summary; justify-self: center; text-align: center; font-size: 12px; color: var(--ds-muted); }
+  .pager__extra { grid-area: summary; justify-self: center; }
   .pager__pages { display: none; }
-  .pager__compact { display: inline; }
-  .pager__nav { justify-content: space-between; }
+  .pager__step-text { display: none; }
+  .pager__step-short { display: inline; }
+
+  /* Prev / Next: same width and shape, a chevron and a label. Prev outlined, Next filled; disabled just fades. */
+  .pager__btn--step { min-width: 88px; min-height: 44px; padding: 0 14px; gap: 4px; border-radius: 999px; font-weight: 700; }
+  .pager__btn--prev { background: var(--ds-surface); color: var(--ds-green); border-color: var(--ds-green); }
+  .pager__btn--next { background: var(--ds-green); border-color: var(--ds-green); color: #fff; }
+  .pager__btn--next:hover:not(:disabled) { background: var(--ds-green-secondary); border-color: var(--ds-green-secondary); color: #fff; }
+  .pager__btn--step:disabled { opacity: 0.4; cursor: default; }
+
+}
+@media (max-width: 359.98px) {
+  .pager__btn--step { min-width: 72px; padding: 0 10px; }
 }
 @media (min-width: 900px) {
   .pager { grid-template-columns: auto minmax(0, 1fr) auto; }

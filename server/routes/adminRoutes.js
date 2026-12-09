@@ -24,6 +24,7 @@ const {
   getUserDirectoryCounts,
   toggleHomepageFeature,
   changeUserDateOfBirth,
+  updatePesoAssessment,
 } = require("../controllers/adminController");
 const { adminExportForm1, adminExportForm2 } = require("../controllers/nsrpFormController");
 const { adminRemoveCover, adminRestoreCoverUpload } = require("../controllers/coverController");
@@ -50,6 +51,7 @@ const {
 } = require("../middleware/validation");
 const { detectMaliciousPayload } = require("../middleware/security");
 const { getSecuritySummary, unlockLogin } = require("../controllers/accountSecurityAdminController");
+const { adminList: listGovernmentIds, adminReview: reviewGovernmentId } = require("../controllers/governmentIdController");
 const { resetPasswordAtCounter } = require("../controllers/officeResetController");
 const { staffResetBudget, userDeleteBudget, userExportBudget, reportExportBudget } = require("../middleware/budgets");
 const reportExports = require("../controllers/reportExportController");
@@ -103,6 +105,11 @@ router.post(
 // Employer profile cover moderation (admin or superadmin, reason required).
 router.post("/users/:id/cover/remove", validateMongoId("id"), sanitizeRequestBody, detectMaliciousPayload, validateRequest, adminRemoveCover);
 router.post("/users/:id/cover/restore-upload", validateMongoId("id"), sanitizeRequestBody, detectMaliciousPayload, validateRequest, adminRestoreCoverUpload);
+// Applicant government ID review queue and decision (controllers/governmentIdController.js).
+router.get("/government-id", sanitizeQueryParams, listGovernmentIds);
+router.patch("/government-id/:userId/review", validateMongoId("userId"), sanitizeRequestBody, detectMaliciousPayload, validateRequest, reviewGovernmentId);
+// NSRP Form 1 "For use of PESO only" block. Staff-only; the jobseeker routes never write it.
+router.patch("/jobseekers/:id/peso-assessment", validateMongoId("id"), sanitizeRequestBody, detectMaliciousPayload, validateRequest, updatePesoAssessment);
 router.put("/users/:id/unlock-login", validateMongoId("id"), sanitizeRequestBody, detectMaliciousPayload, validateRequest, unlockLogin);
 router.get("/users/:id", validateMongoId("id"), sanitizeQueryParams, validateRequest, getUserProfileDetails);
 router.get("/users/:id/nsrp-form-1/export", validateMongoId("id"), validateRequest, adminExportForm1);

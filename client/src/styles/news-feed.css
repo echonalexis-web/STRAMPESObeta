@@ -2139,6 +2139,21 @@ body.app-with-sidebar .news-article-page .news-article-body p {
   background: var(--ds-mint);
 }
 
-.news-feed-page .news-feed-list-wrap .pager {
-  margin-top: var(--ds-space-5);
+/* Wide screens: the page reserved room under the pager (112px pager margin plus the list
+   padding) so the fixed help and chat buttons never cover it. On a wide screen the pager's
+   right half is empty and its controls sit on the left, clear of those buttons, so the
+   reserve only leaves a blank band under the page. */
+@media (min-width: 1400px) {
+  .news-feed-page .news-feed-list-wrap { padding-bottom: var(--ds-space-4); }
+  .news-feed-page .news-feed-list-wrap .pager--card { margin-bottom: 0; }
+}
+
+/* Phones (News Feed and SPES Postings share this page shell): it had min-height 100vh / 100dvh and a 64px bottom
+   padding on the list wrap, so a short or empty list still left a screen of blank space under the pager. */
+@media (max-width: 767.98px) {
+  /* Fills exactly the screen below the header, on the page background (no seam against the body), and an empty
+     list grows so the pager sits at the bottom with no dead strip under it. */
+  .news-feed-page { min-height: calc(100dvh - var(--ds-topbar-h, 76px)); background: transparent; display: flex; flex-direction: column; }
+  .news-feed-page .news-feed-list-wrap { flex: 1 0 auto; display: flex; flex-direction: column; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .news-feed-page .news-feed-list-wrap > .news-empty { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; }
 }

@@ -1,0 +1,116 @@
+/* Phone-only Browse Jobs navigation: a tab bar docked to the bottom edge, and the pager card that ends
+   each tab's list. (Tablets and desktops use the floating pill, jobBoardNav.css.) */
+
+.btb {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--ds-z-sticky, 100);
+  background: var(--ds-surface, #fff);
+  border-top: 1px solid var(--ds-border, #dfe8e3);
+  box-shadow: 0 -6px 20px rgba(8, 45, 25, 0.07);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.btb__bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 68px;
+}
+.btb__tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-muted, #566b5d);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.btb__tab:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: -3px; }
+
+/* Icon holder: a 60 x 30 capsule that fills softly green when its tab is the active one. */
+.btb__icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 60px;
+  height: 30px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.btb__tab.is-active .btb__icon { background: var(--ds-mint-strong, #dcefe1); color: var(--ds-green, #0b4f2f); }
+.btb__tab .tab-icon--gold { color: var(--ds-gold, #e6b91e); }
+
+.btb__badge {
+  position: absolute;
+  top: -5px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ds-mint, #e3eee6);
+  color: #2c4a37;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.btb__tab.is-active .btb__badge { background: var(--ds-green, #0b4f2f); color: #fff; }
+
+.btb__label {
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.btb__tab.is-active .btb__label { color: var(--ds-green, #0b4f2f); font-weight: 700; }
+.btb__tab.is-empty:not(.is-active) { opacity: 0.7; }
+
+/* The page controls card at the end of a tab's list. */
+.mpg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ds-border, #e1e9e2);
+  border-radius: 18px;
+  background: var(--ds-surface, #fff);
+}
+.mpg__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+.mpg__btn--prev { border: 1px solid var(--ds-border, #dfe8e3); background: transparent; color: var(--ds-green, #0b4f2f); }
+.mpg__btn--next { border: 1px solid var(--ds-green, #0b4f2f); background: var(--ds-green, #0b4f2f); color: #fff; }
+.mpg__btn:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+.mpg__btn:disabled { opacity: 0.4; cursor: default; }
+.mpg__info { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+.mpg__info strong { font-size: 14px; font-weight: 700; color: var(--ds-text, #10271f); }
+.mpg__info span { font-size: 12px; color: var(--ds-muted, #5a6c65); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btb__icon, .btb__badge, .mpg__btn { transition: none; }
+}

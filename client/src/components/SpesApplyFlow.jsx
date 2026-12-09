@@ -26,7 +26,9 @@ const SCHOOL_LEVEL_BY_NAME = new Map();
   ...(marinduqueSchoolsData.universities_colleges || []),
   ...(marinduqueSchoolsData.technical_vocational_schools || []),
 ].forEach((school) => {
-  if (school.name) SCHOOL_LEVEL_BY_NAME.set(school.name, "college");
+  // A school listed at both levels (e.g. a private school with JHS, SHS and college) offers both
+  // grade and year options, so it is stored as "both" rather than losing its high school side.
+  if (school.name) SCHOOL_LEVEL_BY_NAME.set(school.name, SCHOOL_LEVEL_BY_NAME.get(school.name) === "highschool" ? "both" : "college");
 });
 
 const MARINDUQUE_SCHOOL_OPTIONS = Array.from(SCHOOL_LEVEL_BY_NAME.keys()).sort((a, b) => a.localeCompare(b));

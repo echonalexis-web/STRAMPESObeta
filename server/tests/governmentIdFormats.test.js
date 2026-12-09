@@ -18,4 +18,8 @@ test("every registered format has a fixture", () => expect(Object.keys(formats).
 test.each(["Other valid government-issued ID", "Voter's ID", "Postal ID", "PRC", "Custom ID", "__proto__", "constructor"])("%s is unchecked rather than rejected", (type) => {
   expect(getFormat(type)).toBeNull(); expect(numberFormatValid(type, "123")).toBeNull();
 });
-test("both PSN and card-number layouts are accepted", () => expect(numberFormatValid("Philippine National ID", "1234-5678-9012")).toBe(true));
+test("the PhilSys card number is exactly 16 digits", () => {
+  expect(numberFormatValid("Philippine National ID", "1234-5678-9012")).toBe(false);
+  expect(numberFormatValid("Philippine National ID", "1234567890123456")).toBe(false);
+  expect(numberFormatValid("Philippine National ID", "1234-5678-9012-34567")).toBe(false);
+});

@@ -3,7 +3,7 @@ const { invalidateCache } = require("../services/systemOptionService");
 const { logAuditEvent } = require("../services/auditService");
 const { sendError } = require("../utils/sendError");
 
-const CATEGORIES = ["industry", "jobType", "governmentIdType"];
+const CATEGORIES = ["industry", "jobType", "governmentIdType", "skill"];
 
 // GET /system-options/:category — any authenticated user (the dropdowns
 // that consume this need it); includes inactive rows only for superadmins

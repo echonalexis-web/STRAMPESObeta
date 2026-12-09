@@ -18,6 +18,59 @@ const clampWeights = (draft, bounds) => {
   return out;
 };
 
+// One criterion row: slider + exact-value number input. The input keeps its
+// own text buffer while focused so typing "10" isn't clamped to a bound's
+// minimum after the first keystroke; the buffer clears on blur/slider drag
+// and the row falls back to the (clamped) draft value.
+function WeightRow({ dimKey, bound, bounded, value, busy, onChange }) {
+  const [text, setText] = useState(null);
+  const label = DIMENSION_LABELS[dimKey];
+
+  const handleText = (e) => {
+    const raw = e.target.value;
+    setText(raw);
+    if (raw === "") return;
+    const n = Number(raw);
+    if (Number.isFinite(n)) onChange(Math.min(100, Math.max(0, Math.round(n))));
+  };
+
+  return (
+    <div className="mwe-row">
+      <span className="mwe-label">{label}</span>
+      <input
+        type="range"
+        className="mwe-slider"
+        min={bound.min}
+        max={bound.max}
+        value={value}
+        disabled={busy}
+        onChange={(e) => {
+          setText(null);
+          onChange(Number(e.target.value));
+        }}
+        aria-label={`${label} weight`}
+        title={bounded ? `Allowed range: ${bound.min}%–${bound.max}%` : undefined}
+      />
+      <span className="mwe-value">
+        <input
+          type="number"
+          className="mwe-number"
+          inputMode="numeric"
+          min={bound.min}
+          max={bound.max}
+          step={1}
+          value={text ?? value}
+          disabled={busy}
+          onChange={handleText}
+          onBlur={() => setText(null)}
+          aria-label={`${label} weight percent`}
+        />
+        <span className="mwe-pct" aria-hidden="true">%</span>
+      </span>
+    </div>
+  );
+}
+
 /**
  * Shared ten-slider job-matching weight editor (§C.1) — used by the
  * employer's "Matching Preferences" tab, the per-vacancy override panel on
@@ -50,6 +103,9 @@ const clampWeights = (draft, bounds) => {
  *                   a weights editor at all and doesn't use this component).
  *   onDraftChange   optional (weights) => void, called with the clamped
  *                   draft whenever it changes (purely for live previews).
+ *   hideSave        hide the Save button — for a parent that saves the draft
+ *                   itself (e.g. a not-yet-posted job whose weights are
+ *                   saved right after the job is created, via onDraftChange).
  */
 export default function MatchWeightsEditor({
   initialWeights,
@@ -60,6 +116,7 @@ export default function MatchWeightsEditor({
   busy = false,
   showPreset = true,
   onDraftChange,
+  hideSave = false,
 }) {
   const [draft, setDraft] = useState(() => ({ ...CODE_FALLBACK_WEIGHTS, ...initialWeights }));
 
@@ -103,27 +160,26 @@ export default function MatchWeightsEditor({
         {DIMENSION_ORDER.map((key) => {
           const b = bounds?.[key] || { min: 0, max: 100 };
           return (
-            <div className="mwe-row" key={key}>
-              <span className="mwe-label">{DIMENSION_LABELS[key]}</span>
-              <input
-                type="range"
-                className="mwe-slider"
-                min={b.min}
-                max={b.max}
-                value={displayWeights[key]}
-                disabled={busy}
-                onChange={(e) => setValue(key, Number(e.target.value))}
-                aria-label={`${DIMENSION_LABELS[key]} weight`}
-                title={bounds ? `Allowed range: ${b.min}%–${b.max}%` : undefined}
-              />
-              <span className="mwe-value">{displayWeights[key]}%</span>
-            </div>
+            <WeightRow
+              key={key}
+              dimKey={key}
+              bound={b}
+              bounded={Boolean(bounds)}
+              value={displayWeights[key]}
+              busy={busy}
+              onChange={(v) => setValue(key, v)}
+            />
           );
         })}
       </div>
 
       <div className={`mwe-total ${isValid ? "is-valid" : "is-invalid"}`}>
-        Total: {total}% {isValid ? "✓" : "— must equal 100% to save"}
+        Total: {total}%{" "}
+        {isValid
+          ? "✓"
+          : total < 100
+            ? `— ${100 - total}% left to assign (must equal 100%)`
+            : `— ${total - 100}% over (must equal 100%)`}
       </div>
 
       <div className="mwe-actions">
@@ -148,14 +204,16 @@ export default function MatchWeightsEditor({
             {resetLabel}
           </button>
         )}
-        <button
-          type="button"
-          className="mwe-btn mwe-btn--primary"
-          onClick={() => onSave(displayWeights)}
-          disabled={!isValid || busy}
-        >
-          {busy ? "Saving…" : "Save"}
-        </button>
+        {!hideSave && (
+          <button
+            type="button"
+            className="mwe-btn mwe-btn--primary"
+            onClick={() => onSave(displayWeights)}
+            disabled={!isValid || busy}
+          >
+            {busy ? "Saving…" : "Save"}
+          </button>
+        )}
       </div>
     </div>
   );

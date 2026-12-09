@@ -1,0 +1,147 @@
+/* Admin ID Review (pages/admin/IdReview.jsx, components/IdReviewList.jsx). Everything is scoped to .idr-page,
+   so other admin pages that share the layout are not touched. Spacing scale 4/8/12/16/24. */
+.idr-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--ds-page-max, 1400px);
+  margin: 0 auto;
+  padding: 16px 24px calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  overflow-x: clip;
+}
+@media (max-width: 767px) {
+  .idr-page { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Banner: one radius on all corners, nothing bleeds out, no margins of its own. */
+.idr-page > .admin-page-header.ds-pagehead {
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* Tabs: one scrollable line on narrow screens, no visible scrollbar. */
+.idr-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.idr-filters::-webkit-scrollbar { display: none; }
+.idr-filter {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 4px 16px;
+  border: 1px solid #e1e9e2;
+  border-radius: 999px;
+  background: #fff;
+  color: #12301f;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.idr-filter:focus-visible, .idr-head:focus-visible { outline: 3px solid #e3b100; outline-offset: 2px; }
+.idr-filter.is-active { background: #0b4f2f; border-color: #0b4f2f; color: #fff; }
+
+/* The list sits in one white card. */
+.idr-card {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #e1e9e2;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(18, 48, 31, 0.08);
+  overflow: hidden;
+}
+.idr-empty { margin: 0; padding: 24px 16px; text-align: center; color: #566b5d; }
+.idr-list { list-style: none; margin: 0; padding: 0; }
+.idr-row + .idr-row { border-top: 1px solid #e1e9e2; }
+
+/* Collapsed header: one line on desktop, two on mobile. */
+.idr-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) auto auto 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: #12301f;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.idr-head:hover { background: #f6faf7; }
+.idr-head__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idr-head__meta { color: #12301f; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idr-head__date { color: #566b5d; font-size: 0.8125rem; white-space: nowrap; }
+.idr-head__chips { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.idr-head__chevron { color: #566b5d; transition: transform 180ms ease; }
+.idr-row.is-open .idr-head__chevron { transform: rotate(180deg); }
+
+.idr-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.idr-chip--good { background: #e8f5e9; color: #095e2e; }
+.idr-chip--fair { background: #fffbeb; color: #92400e; }
+.idr-chip--poor { background: #fef2f2; color: #b91c1c; }
+.idr-chip--flag { background: #f1f5f2; color: #12301f; }
+
+@media (max-width: 767px) {
+  .idr-head {
+    grid-template-columns: minmax(0, 1fr) 20px;
+    grid-template-areas: "name chev" "meta meta" "chips chips";
+    row-gap: 4px;
+  }
+  .idr-head__name { grid-area: name; }
+  .idr-head__chevron { grid-area: chev; }
+  .idr-head__meta { grid-area: meta; }
+  .idr-head__date { display: none; }
+  .idr-head__chips { grid-area: chips; justify-content: flex-start; }
+}
+
+/* Expanded panel animates inside the row (height via grid rows, plus opacity). */
+.idr-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 180ms ease, opacity 180ms ease; }
+.idr-row.is-open .idr-panel { grid-template-rows: 1fr; opacity: 1; }
+.idr-panel__inner { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s linear 180ms; }
+.idr-row.is-open .idr-panel__inner { visibility: visible; transition-delay: 0s; }
+.idr-panel__body { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .idr-panel, .idr-panel__inner, .idr-head__chevron { transition: none; }
+}
+
+.idr-row__images { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 280px)); gap: 12px; }
+.idr-thumb {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 120px; max-height: 280px;
+  border: 1px solid #e1e9e2; border-radius: 8px; background: #f6faf7;
+  overflow: hidden; color: #566b5d; font-size: 0.85rem; text-align: center;
+}
+.idr-thumb img { width: 100%; max-height: 280px; object-fit: contain; }
+.idr-thumb--doc { font-weight: 600; color: #0b4f2f; }
+.idr-row__checks { display: flex; flex-direction: column; gap: 4px; }
+.idr-score { font-size: 0.85rem; font-weight: 600; color: #12301f; }
+.idr-flags { margin: 0; padding-left: 1.1rem; font-size: 0.875rem; color: #92400e; }
+.idr-flags--none { font-size: 0.85rem; color: #095e2e; }
+.idr-note { margin: 0; font-size: 0.8rem; color: #566b5d; }
+.idr-reason { margin: 0; font-size: 0.875rem; color: #b91c1c; }
+@media (max-width: 640px) {
+  .idr-row__images { grid-template-columns: minmax(0, 1fr); }
+}

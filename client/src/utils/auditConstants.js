@@ -50,9 +50,11 @@ export const AUDIT_ACTION_LABELS = {
   // ============================================
   "employer.application.status_updated": "Application status updated",
   "employer.application.bulk_status_updated": "Bulk application status update",
+  "employer.application.auto_withdrawn": "Applications withdrawn after a hire",
   "employer.application.reviewed": "Application marked as reviewed",
   "employer.application.under_review": "Application marked as under review",
   "employer.application.shortlisted": "Application shortlisted",
+  "employer.application.interviewed": "Applicant interviewed",
   "employer.application.approved": "Application approved",
   "employer.application.rejected": "Application rejected",
   "employer.application.hired": "Applicant hired",
@@ -251,20 +253,20 @@ export const getAuditCategories = () => {
   const uniqueCategories = new Set(Object.values(AUDIT_ACTION_CATEGORIES));
   return [
     { value: "all", label: "All Actions" },
-    { value: "auth-security", label: "Auth & Security" },
-    { value: "user-account", label: "User Account" },
     { value: "applicant-jobs", label: "Applicant Actions" },
-    { value: "employer-management", label: "Employer Management" },
-    { value: "user-management", label: "User Management" },
-    { value: "job-management", label: "Job Management" },
-    { value: "news-announcements", label: "News & Announcements" },
     { value: "audit-analytics", label: "Audit & Analytics" },
-    { value: "messaging", label: "Messaging" },
-    { value: "notifications", label: "Notifications" },
-    { value: "social-interactions", label: "Social Interactions" },
+    { value: "auth-security", label: "Auth & Security" },
+    { value: "employer-management", label: "Employer Management" },
     { value: "job-interactions", label: "Job Interactions" },
+    { value: "job-management", label: "Job Management" },
+    { value: "messaging", label: "Messaging" },
+    { value: "news-announcements", label: "News & Announcements" },
+    { value: "notifications", label: "Notifications" },
     { value: "search-discovery", label: "Search & Discovery" },
+    { value: "social-interactions", label: "Social Interactions" },
     { value: "system-maintenance", label: "System Maintenance" },
+    { value: "user-account", label: "User Account" },
+    { value: "user-management", label: "User Management" },
   ];
 };
 

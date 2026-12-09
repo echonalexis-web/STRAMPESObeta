@@ -7,6 +7,7 @@
 // in the database, so we fold it to "skill" on the way in rather than migrate.
 
 import { QUALIFICATION_TEMPLATES } from "../data/qualificationsTemplates";
+import { resolveSkill } from "./skillCatalog.js";
 
 // Mirrored server-side in controllers/employerController.js
 // (MAX_SKILL_QUALIFICATIONS) so the cap can't be bypassed by calling the API
@@ -56,16 +57,35 @@ export const isSkillType = (type) => foldType(type) === "skill";
 export const countSkillQualifications = (list = []) =>
   (Array.isArray(list) ? list : []).filter((item) => isSkillType(item?.type)).length;
 
+// A skill or document is tied to the shared skills catalog (utils/skillCatalog.js): `value` becomes the catalog
+// label, `skillId` the catalog id, and anything not in the catalog is kept as a custom entry
+// ({ skillId: "custom:<normalized label>", custom: true }). This is also the read-time fallback: a posting,
+// draft or template saved before the catalog gets its ids the moment it is opened.
+const catalogRef = (type, group, rawId, value) => {
+  if (!value || !["skill", "certification", "license"].includes(type)) return { value };
+  const categories = type === "skill" ? ["personal"] : group === "tesda" ? ["tesda"] : group === "clearance" ? ["clearance"] : ["tesda", "clearance"];
+  const hit = resolveSkill({ id: rawId, label: value }, { categories });
+  if (!hit) return { value };
+  return { value: hit.label, skillId: hit.id, ...(hit.custom ? { custom: true } : {}) };
+};
+
 // Normalize a single raw qualification (from the API, a template, or the editor)
-// into the canonical shape { type, value, optional, order }.
-export const normalizeQualification = (raw, index = 0) => ({
-  type: foldType(raw?.type),
-  value: String(raw?.value ?? raw?.text ?? "").trim(),
-  optional: Boolean(raw?.optional ?? raw?.isPreferred),
-  order: Number.isFinite(raw?.order) ? raw.order : index,
-  // Which document step a certification or licence was added in (see qualificationSteps.js).
-  ...(raw?.group === "tesda" || raw?.group === "clearance" ? { group: raw.group } : {}),
-});
+// into the canonical shape { type, value, optional, order, skillId?, custom? }.
+export const normalizeQualification = (raw, index = 0) => {
+  const type = foldType(raw?.type);
+  const group = raw?.group === "tesda" || raw?.group === "clearance" ? raw.group : undefined;
+  const ref = catalogRef(type, group, raw?.skillId, String(raw?.value ?? raw?.text ?? "").trim());
+  return {
+    type,
+    value: ref.value,
+    optional: Boolean(raw?.optional ?? raw?.isPreferred),
+    order: Number.isFinite(raw?.order) ? raw.order : index,
+    // Which document step a certification or licence was added in (see qualificationSteps.js).
+    ...(group ? { group } : {}),
+    ...(ref.skillId ? { skillId: ref.skillId } : {}),
+    ...(ref.custom ? { custom: true } : {}),
+  };
+};
 
 export const normalizeQualifications = (list = []) => {
   if (!Array.isArray(list)) return [];

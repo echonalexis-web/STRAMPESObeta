@@ -29,19 +29,19 @@ import { normalizeJobMonitoringRecord } from "../../data/jobMonitoringData";
 const MUNICIPALITY_OPTIONS = [
   "All Marinduque",
   "Boac (Capital)",
-  "Santa Cruz",
+  "Buenavista",
   "Gasan",
   "Mogpog",
+  "Santa Cruz",
   "Torrijos",
-  "Buenavista",
   "Other / Outside Province",
 ];
 
 const STATUS_OPTIONS = [
   "All Statuses",
-  "Pending Review",
   "Active",
   "Closed / Filled",
+  "Pending Review",
   "Rejected",
 ];
 

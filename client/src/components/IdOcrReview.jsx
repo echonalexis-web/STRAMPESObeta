@@ -95,13 +95,13 @@ export default function IdOcrReview({ initialOcr, onConfirmed }) {
   return <section className="id-ocr">
     <IdOcrSummary ocr={ocr} />
     {ocr.status === "done" && !ocr.confirmedAt && <>
-      <p>{t("settings.account.idOcr.confirmHint")}</p>
-      <div className="id-ocr-grid">
+      <p className="id-ocr-confirm-hint">{t("settings.account.idOcr.confirmHint")}</p>
+      <div className="id-ocr-grid id-ocr-form">
         <label>{t("settings.account.idOcr.fields.detectedType")}<select value={type} onChange={(e) => setType(e.target.value)}><option value="">{t("settings.account.idOcr.selectType")}</option>{Object.keys(formats).map((value) => <option key={value}>{value}</option>)}</select></label>
-        <label>{t("settings.account.idOcr.fields.idNumber")}<input value={number} maxLength={80} onChange={(e) => setNumber(e.target.value)} />{hint && <small>{hint}</small>}</label>
+        <label>{t("settings.account.idOcr.fields.idNumber")}<input value={number} maxLength={80} onChange={(e) => setNumber(e.target.value)} />{hint && <small className="id-ocr-hint">Format: {hint}</small>}</label>
       </div>
-      {formatMismatch && <p>{t("settings.account.idOcr.formatWarning")}</p>}
-      <button type="button" className="set-btn set-btn--primary" disabled={saving || !type || !number.trim()} onClick={confirm}>{t(`settings.account.idOcr.${saving ? "saving" : "confirm"}`)}</button>
+      {formatMismatch && <p className="id-ocr-warn" role="status">{t("settings.account.idOcr.formatWarning")}</p>}
+      <button type="button" className="set-btn set-btn--primary id-ocr-confirm-btn" disabled={saving || !type || !number.trim()} onClick={confirm}>{t(`settings.account.idOcr.${saving ? "saving" : "confirm"}`)}</button>
     </>}
     {ocr.confirmedAt && <p role="status">{t("settings.account.idOcr.confirmed")}</p>}
     {error && <p role="alert">{error}</p>}

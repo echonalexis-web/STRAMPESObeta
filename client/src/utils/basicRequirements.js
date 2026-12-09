@@ -81,3 +81,18 @@ export const validateBasicRequirements = (form = EMPTY_BASIC_REQUIREMENTS, minAc
   }
   return issues;
 };
+
+// One line that says what the basic eligibility holds, for the folded section header.
+export const summarizeBasicRequirements = (value = {}) => {
+  const form = pickBasicRequirements(value);
+  const parts = [];
+  if (form.minAge && form.maxAge) parts.push(`Age ${form.minAge}\u2013${form.maxAge}`);
+  else if (form.minAge) parts.push(`Age ${form.minAge}+`);
+  else if (form.maxAge) parts.push(`Up to age ${form.maxAge}`);
+  if (form.minEducationLevel) parts.push(form.minEducationLevel);
+  if (form.minExperienceYears === "0") parts.push("Fresh graduates welcome");
+  else if (form.minExperienceYears) parts.push(`${form.minExperienceYears}+ yr experience`);
+  const languages = form.languageRequirements.map((entry) => entry.language).filter(Boolean);
+  if (languages.length) parts.push(languages.join(", "));
+  return parts.join(" \u00b7 ");
+};

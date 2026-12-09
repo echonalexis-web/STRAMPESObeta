@@ -1,0 +1,492 @@
+/* Shared form controls (components/forms): DateField, DurationField, ChipSelect.
+   Plain CSS on the design tokens (design-system.css). Every rule has a token fallback so the controls
+   still render if a page loads before the token sheet. */
+
+.forms-hint {
+  display: block;
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-sm, 0.875rem);
+  line-height: 1.4;
+}
+
+/* ---------- Shared input look (date number box, duration number box and unit select) ---------- */
+.date-field__input,
+.duration-field__number,
+.duration-field__unit,
+.date-cal__select {
+  box-sizing: border-box;
+  min-height: var(--ds-tap, 44px);
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--ds-border-strong, #8fa399);
+  border-radius: var(--ds-radius-sm, 8px);
+  background: var(--ds-surface, #fff);
+  color: var(--ds-text, #10271f);
+  font: inherit;
+  font-size: var(--ds-text-md, 1rem);
+}
+.date-field__input:focus-visible,
+.duration-field__number:focus-visible,
+.duration-field__unit:focus-visible,
+.date-cal__select:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 1px;
+}
+.date-field__input[aria-invalid="true"],
+.duration-field__number[aria-invalid="true"] {
+  border-color: var(--ds-danger, #b42318);
+  background: var(--ds-danger-bg, #fdecea);
+}
+.date-field__input:disabled,
+.duration-field__number:disabled,
+.duration-field__unit:disabled {
+  background: var(--ds-bg, #f5f7f3);
+  color: var(--ds-muted, #5a6c65);
+  cursor: not-allowed;
+}
+
+/* ---------- DateField ---------- */
+.date-field,
+.duration-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1, 4px);
+  min-width: 0;
+}
+.date-field__label,
+.duration-field__label {
+  font-weight: 600;
+  color: var(--ds-text, #10271f);
+}
+.date-field__control {
+  position: relative;
+}
+.date-field__input {
+  width: 100%;
+  padding-right: 52px;
+}
+.date-field__button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ds-tap, 44px);
+  height: var(--ds-tap, 44px);
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--ds-radius-sm, 8px) var(--ds-radius-sm, 8px) 0;
+  background: transparent;
+  color: var(--ds-green, #07553a);
+  font-size: 1.05rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.date-field__button:hover:not(:disabled) {
+  background: var(--ds-mint, #e9f4ed);
+}
+.date-field__button:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: -3px;
+}
+.date-field__button:disabled {
+  color: var(--ds-muted, #5a6c65);
+  cursor: not-allowed;
+}
+
+.date-field__popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--ds-space-3, 12px);
+  border: 1px solid var(--ds-border, #dfe8e3);
+  border-radius: var(--ds-radius-md, 12px);
+  background: var(--ds-surface, #fff);
+  box-shadow: var(--ds-shadow-3, 0 12px 32px rgba(4, 60, 42, 0.16));
+  animation: date-field-pop var(--ds-dur-fast, 120ms) var(--ds-ease, ease-out) both;
+}
+@keyframes date-field-pop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.date-field__sheet-body {
+  padding: var(--ds-space-3, 12px) var(--ds-space-4, 16px) var(--ds-space-4, 16px);
+}
+
+/* ---------- Calendar panel (popover and bottom sheet) ---------- */
+.date-cal__head {
+  display: flex;
+  gap: var(--ds-space-2, 8px);
+  margin-bottom: var(--ds-space-2, 8px);
+}
+.date-cal__head .date-cal__select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.date-cal__grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.date-cal__grid th {
+  padding: 4px 0;
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-xs, 0.75rem);
+  font-weight: 600;
+  text-align: center;
+}
+.date-cal__grid td {
+  padding: 1px;
+  text-align: center;
+}
+.date-cal__day,
+.date-cal__month {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-sm, 8px);
+  background: transparent;
+  color: var(--ds-text, #10271f);
+  font: inherit;
+  font-size: var(--ds-text-sm, 0.875rem);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.date-cal__day:hover,
+.date-cal__month:hover {
+  background: var(--ds-mint, #e9f4ed);
+}
+.date-cal__day:focus-visible,
+.date-cal__month:focus-visible,
+.date-cal__action:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 1px;
+}
+.date-cal__day.is-today,
+.date-cal__month.is-today {
+  border-color: var(--ds-green-secondary, #0b704b);
+}
+.date-cal__day.is-selected,
+.date-cal__month.is-selected {
+  background: var(--ds-green-secondary, #0b704b);
+  border-color: var(--ds-green-secondary, #0b704b);
+  color: #fff;
+  font-weight: 700;
+}
+.date-cal__day[aria-disabled="true"],
+.date-cal__month[aria-disabled="true"],
+.date-cal__action[aria-disabled="true"] {
+  color: var(--ds-muted, #5a6c65);
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+.date-cal__action[aria-disabled="true"] {
+  text-decoration: none;
+}
+.date-cal__day[aria-disabled="true"]:hover,
+.date-cal__month[aria-disabled="true"]:hover {
+  background: transparent;
+}
+.date-cal__months {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--ds-space-1, 4px);
+}
+.date-cal__months .date-cal__month {
+  height: var(--ds-tap, 44px);
+}
+.date-cal__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-2, 8px);
+  margin-top: var(--ds-space-2, 8px);
+}
+.date-cal__action {
+  min-height: var(--ds-tap, 44px);
+  padding: 0 var(--ds-space-3, 12px);
+  border: 0;
+  border-radius: var(--ds-radius-sm, 8px);
+  background: transparent;
+  color: var(--ds-green, #07553a);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.date-cal__action:hover:not([aria-disabled="true"]) {
+  background: var(--ds-mint, #e9f4ed);
+}
+.date-field__sheet-body .date-cal__day {
+  height: var(--ds-tap, 44px);
+}
+
+/* ---------- DurationField: number input joined to a unit select ---------- */
+.duration-field__group {
+  display: flex;
+  align-items: stretch;
+}
+.duration-field__number {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: var(--ds-radius-sm, 8px) 0 0 var(--ds-radius-sm, 8px);
+}
+.duration-field__unit {
+  flex: 0 0 8.5rem;
+  margin-left: -1px;
+  border-radius: 0 var(--ds-radius-sm, 8px) var(--ds-radius-sm, 8px) 0;
+  background-color: var(--ds-mint, #e9f4ed);
+  font-weight: 600;
+  cursor: pointer;
+}
+.duration-field__number:focus-visible,
+.duration-field__unit:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- ChipSelect: foldable pill group ---------- */
+.chip-select {
+  border: 1px solid var(--ds-border, #dfe8e3);
+  border-radius: var(--ds-radius-md, 12px);
+  background: var(--ds-surface, #fff);
+  padding: 0 var(--ds-space-4, 16px) var(--ds-space-3, 12px);
+}
+.chip-select--invalid {
+  border-color: var(--ds-danger, #b42318);
+}
+.chip-select:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 2px;
+}
+.chip-select__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3, 12px);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--ds-space-3, 12px) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chip-select__head:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-sm, 8px);
+}
+.chip-select__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chip-select__title {
+  font-weight: 700;
+  color: var(--ds-text, #10271f);
+}
+.chip-select__helper {
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-sm, 0.875rem);
+}
+.chip-select__badge {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-mint, #e9f4ed);
+  color: var(--ds-green-deep, #043c2a);
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chip-select__chevron {
+  flex: 0 0 auto;
+  color: var(--ds-muted, #5a6c65);
+  font-size: 0.85rem;
+  transition: transform var(--ds-dur-base, 200ms) var(--ds-ease, ease);
+}
+.chip-select.is-open .chip-select__chevron {
+  transform: rotate(180deg);
+}
+
+.chip-select__none {
+  margin: 0;
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-sm, 0.875rem);
+}
+.chip-select__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chip-select__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ds-green-secondary, #0b704b);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-mint, #e9f4ed);
+  color: var(--ds-green-deep, #043c2a);
+  font: inherit;
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+.chip-select__chip:hover {
+  background: #d6ebdd;
+}
+.chip-select__chip:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 2px;
+}
+/* The chip is 32px tall; a transparent halo brings the touch area to 44px without moving the layout. */
+.chip-select__chip {
+  position: relative;
+}
+.chip-select__chip::after {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}
+
+/* Height + opacity animation without measuring: grid rows go 0fr -> 1fr. */
+.chip-select__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--ds-dur-base, 200ms) var(--ds-ease, ease),
+    opacity var(--ds-dur-base, 200ms) var(--ds-ease, ease),
+    visibility 0s linear var(--ds-dur-base, 200ms);
+}
+.chip-select.is-open .chip-select__panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.chip-select__panel-inner {
+  min-height: 0;
+  overflow: hidden;
+  /* room for the focus ring of the pills, which would otherwise be clipped */
+  padding: 3px;
+  margin: -3px;
+}
+.chip-select__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2, 8px);
+  padding-top: var(--ds-space-1, 4px);
+}
+.chip-select__pill {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--ds-border-strong, #8fa399);
+  border-radius: var(--ds-radius-sm, 8px);
+  background: var(--ds-surface, #fff);
+  color: var(--ds-text, #10271f);
+  font: inherit;
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--ds-dur-fast, 120ms) var(--ds-ease, ease),
+    background var(--ds-dur-base, 200ms) var(--ds-ease, ease),
+    border-color var(--ds-dur-base, 200ms) var(--ds-ease, ease),
+    color var(--ds-dur-base, 200ms) var(--ds-ease, ease);
+}
+.chip-select__pill:hover:not(:disabled) {
+  border-color: var(--ds-green-secondary, #0b704b);
+  background: var(--ds-mint, #e9f4ed);
+  color: var(--ds-green, #07553a);
+}
+.chip-select__pill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.chip-select__pill:focus-visible {
+  outline: 3px solid var(--ds-focus, #0b704b);
+  outline-offset: 2px;
+}
+.chip-select__pill.is-on {
+  background: var(--ds-green-secondary, #0b704b);
+  border-color: var(--ds-green-secondary, #0b704b);
+  color: #fff;
+}
+.chip-select__pill.is-on::before {
+  content: "\2713\00a0";
+}
+.chip-select__pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.chip-select__max-hint {
+  margin: var(--ds-space-2, 8px) 0 0;
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-sm, 0.875rem);
+}
+.chip-select__max-hint:empty {
+  display: none;
+}
+.chip-select > .ds-field__error {
+  margin-top: var(--ds-space-2, 8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-select__panel,
+  .chip-select__chevron,
+  .chip-select__pill {
+    transition: none;
+  }
+  .date-field__popover {
+    animation: none;
+  }
+}
+
+/* ---------- Host forms ----------
+   Onboarding (.onboarding-fields) and Edit profile (.profile-field) style every input and select inside them with
+   a more specific rule (extra top margin, 16px padding, 2px border). These rules keep the shared date controls
+   aligned with their calendar button; everything else of the host look (font, border colour, radius) is kept. */
+.onboarding-fields .date-field .date-field__input,
+.profile-field .date-field .date-field__input {
+  margin-top: 0;
+  padding-right: 52px;
+}
+.onboarding-fields .date-field .date-field__input[aria-invalid="true"],
+.profile-field .date-field .date-field__input[aria-invalid="true"] {
+  border-color: var(--ds-danger, #b42318);
+  background: var(--ds-danger-bg, #fdecea);
+}
+.onboarding-fields .date-field__label,
+.profile-field .date-field__label {
+  margin-bottom: 0;
+}
+.onboarding-fields .date-cal__select,
+.profile-field .date-cal__select {
+  margin-top: 0;
+  padding: 6px 12px;
+}
+
+/* Eligibility exam date: label plus a dropdown of CSE dates or the shared date field. */
+.eligibility-exam-date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1, 4px);
+  min-width: 0;
+}

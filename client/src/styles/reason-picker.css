@@ -1,0 +1,24 @@
+/* Reason picker used in the employer reject dialog and the applicant withdraw
+   dialog (mock-defense revision item 8). */
+.reject-reason-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  text-align: left;
+}
+.reject-reason-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+.reject-reason-field select,
+.reject-reason-field input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  background: #fff;
+  color: #0f172a;
+}

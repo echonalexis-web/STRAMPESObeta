@@ -1,5 +1,7 @@
 import { useCallback, useContext, useMemo, useState, useEffect, useRef } from "react";
+import { alphabetize } from "../../utils/alphabetize";
 import { useScrollTopOnChange } from "../../hooks/useScrollTopOnChange";
+import { useSortOnSectionLeave } from "../../hooks/useSortOnSectionLeave";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AuthContext } from "../../context/AuthContext";
@@ -8,6 +10,7 @@ import IdOcrReview from "../../components/IdOcrReview";
 import "../../styles/onboarding.css";
 import LocationSelect from "../../components/LocationSelect";
 import { parseLocationValue } from "../../utils/locationParser";
+import { alphabetical } from "../../utils/sortOptions";
 import LocationAutosuggest from "../../components/LocationAutosuggest";
 import Autosuggest from "../../components/Autosuggest";
 import { NATIONALITIES, CIVIL_SERVICE_ELIGIBILITIES, PRC_PROFESSIONS } from "../../data/profileSuggestions";
@@ -15,6 +18,7 @@ import SearchableDropdown from "../../components/SearchableDropdown";
 import AvatarPicker from "../../components/AvatarPicker";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { SUGGESTED_SKILLS, INDUSTRY_SKILLS } from "../../data/skills";
+import { canonicalList, canonicalSkillLabel, sameSkill } from "../../utils/skillCatalog";
 import marinduqueSchools from "../../data/marinduque_schools.json";
 import collegeCourses from "../../data/philippine_college_courses.json";
 import PH_JOB_TITLES from "../../data/ph_job_titles_complete.json";
@@ -23,7 +27,7 @@ import { usePlaceIndex, addressTextInvalid } from "../../hooks/usePlaceIndex";
 import "../../styles/place-combobox.css";
 import HeightInput from "../../components/HeightInput";
 import LanguageProficiencyTable from "../../components/LanguageProficiencyTable";
-import { emptyLanguageRow } from "../../utils/languageProficiency";
+import { emptyLanguageRow, migrateLegacyLanguages } from "../../utils/languageProficiency";
 import WeightInput from "../../components/WeightInput";
 import { useSystemOptions } from "../../hooks/useSystemOptions";
 import PreferencePills from "../../components/PreferencePills";
@@ -31,26 +35,53 @@ import { JOB_TYPES as JOB_TYPES_FALLBACK, JOB_TYPE_LABELS, WORK_NATURE_OPTIONS }
 import { useUsernameAvailability } from "../../hooks/useUsernameAvailability";
 import { VALID_INDUSTRIES as INDUSTRY_OPTIONS_FALLBACK } from "../../constants/industries";
 import { GENDER_OPTIONS } from "../../constants/gender";
-import { CIVIL_STATUS_OPTIONS, CIVIL_STATUS_OTHER } from "../../constants/civilStatus";
+import { CIVIL_STATUS_OTHER } from "../../constants/civilStatus";
 import PhoneInput from "../../components/PhoneInput";
 import { FieldError, FieldGroup } from "../../components/FormField";
 import { useFieldErrors } from "../../hooks/useFieldErrors";
 import { ariaFor, mapServerError } from "../../utils/formErrors";
-import { getStepErrors, reachability, firstIncompleteStep, earlierStepNeedingAttention } from "../../utils/wizardSteps";
+import EligibilityExamDate from "../../components/EligibilityExamDate";
+import DateField from "../../components/forms/DateField";
+import { todayIso } from "../../utils/dateField";
+import { currentMonthIso, workHistoryFromField, workHistoryToField, trainingFromField, trainingToField, WORK_HISTORY_FROM_PREFIX, WORK_HISTORY_TO_PREFIX, TRAINING_FROM_PREFIX, TRAINING_TO_PREFIX } from "../../utils/workHistoryDates";
+import { isCseEligibility, isListedExamDate, sanitizeRating, ratingError, ratingFieldName, RATING_FIELD_PREFIX, RATING_PLACEHOLDER } from "../../utils/eligibilityFields";
+import { ELIGIBILITY_NAME_FIELD_PREFIX } from "../../utils/nsrpRev3Errors";
+import { getStepErrors, getConsentError, reachability, firstIncompleteStep, earlierStepNeedingAttention } from "../../utils/wizardSteps";
 import { WORK_EXPERIENCE_OPTIONS, EMPLOYMENT_STATUS_OPTIONS, EMPLOYMENT_STATUS_NOT_APPLICABLE, optionLabel } from "../../constants/profileOptions";
 import { UNEMPLOYMENT_REASON_OPTIONS } from "../../constants/unemploymentReasons";
-import { WORK_HISTORY_STATUS_OPTIONS } from "../../constants/workHistoryStatus";
+import TwentyFirstCenturySkills from "../../components/nsrp/TwentyFirstCenturySkills";
+import TechnicalSkillsInformal from "../../components/nsrp/TechnicalSkillsInformal";
+import JobPreferenceRows from "../../components/nsrp/JobPreferenceRows";
+import LanguageCertifications from "../../components/nsrp/LanguageCertifications";
+import ActivelyLookingFields from "../../components/nsrp/ActivelyLookingFields";
+import NsrpConsent from "../../components/nsrp/NsrpConsent";
+import { OTHERS } from "../../constants/nsrpOptions";
+import {
+  buildRev3Payload,
+  seedJobPreferences,
+  educationOptionsFor,
+  civilStatusOptionsFor,
+  appointmentStatusOptionsFor,
+  sortWorkHistory,
+  endedOverTenYearsAgo,
+  monthValue,
+} from "../../utils/onboardingRev3";
 import { getToken } from "../../utils/authStorage";
+import GovernmentIdSection from "../../components/GovernmentIdSection";
+import GovernmentIdNumbersField from "../../components/GovernmentIdNumbersField";
+import OnboardingProfilePreview from "../../components/OnboardingProfilePreview";
+import { governmentIdAPI } from "../../services/api";
+import { GOVERNMENT_ID_TYPES as GOVERNMENT_ID_TYPES_FALLBACK } from "../../constants/governmentIdTypes";
+import { emptyGovernmentId, normalizeGovernmentId, getGovernmentIdErrors, buildGovernmentIdForm } from "../../utils/governmentIdForm";
 
-const RELIGIONS = [
+const RELIGIONS = alphabetical([
   "Roman Catholic", "Islam", "Iglesia ni Cristo", "Evangelical", "Aglipayan (Philippine Independent Church)",
   "Seventh-day Adventist", "United Church of Christ in the Philippines (UCCP)", "Bible Baptist Church",
   "Jehovah's Witnesses", "Members Church of God International (Ang Dating Daan)", "United Pentecostal Church",
   "Church of Jesus Christ of Latter-day Saints", "Baptist", "United Methodist Church", "Born Again Christian",
   "Buddhist", "Philippine Benevolent Missionaries Association (PBMA)", "Others",
-];
+]);
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const STEP_LABELS = [
   "Personal Details",
@@ -61,18 +92,28 @@ const STEP_LABELS = [
   "Training & Eligibility",
   "NSRP Demographics",
   "Additional Demographics",
+  "Government ID",
   "Profile Photo",
 ];
+// Step numbers used below (1-based).
+const GOVERNMENT_ID_STEP = 9;
+const PROFILE_PHOTO_STEP = 10;
 const LAST_STEP = STEP_LABELS.length;
 const SUCCESS_STEP = LAST_STEP + 1;
 
+// "No formal education" has no school or course. Legacy values (Senior High School
+// Graduate, College Undergraduate, Master's Degree, Doctorate) stay mapped for old drafts.
 const SCHOOL_LEVEL_MAP = {
+  "Elementary Level": "elementary_schools",
   "Elementary Graduate": "elementary_schools",
+  "High School Level": "secondary_schools",
   "High School Graduate": "secondary_schools",
   "Senior High School Graduate": "secondary_schools",
   "Vocational / TESDA": "technical_vocational_schools",
+  "College Level": "universities_colleges",
   "College Undergraduate": "universities_colleges",
   "College Graduate": "universities_colleges",
+  "Post Graduate": "universities_colleges",
   "Master's Degree": "universities_colleges",
   "Doctorate": "universities_colleges",
 };
@@ -83,13 +124,19 @@ const getSchoolOptions = (attainment) => {
   return marinduqueSchools[key].map((s) => s.name);
 };
 
-const COURSE_ATTAINMENTS = ["Vocational / TESDA", "College Undergraduate", "College Graduate", "Master's Degree", "Doctorate"];
+const COURSE_ATTAINMENTS = ["Vocational / TESDA", "College Level", "College Undergraduate", "College Graduate", "Post Graduate", "Master's Degree", "Doctorate"];
 const COURSE_CATEGORIES = collegeCourses.categories || {};
 const VOCATIONAL_COURSES = COURSE_CATEGORIES["Technical-Vocational (TESDA) Programs"] || [];
 const ALL_COURSES_FLAT = collegeCourses.all_courses_flat || [];
 const COURSE_UNKNOWN_VALUE = "Undecided / Not sure yet";
-const TECH_VOC_INSTITUTIONS = (marinduqueSchools.technical_vocational_schools || []).map((s) => s.name);
+const TECH_VOC_INSTITUTIONS = alphabetize((marinduqueSchools.technical_vocational_schools || []).map((s) => s.name));
 const OTHER_OPTION = "__other__";
+// Error names that carry a row number, per repeating list (see removeListItem).
+const ROW_ERROR_PREFIXES = {
+  eligibilities: [RATING_FIELD_PREFIX, ELIGIBILITY_NAME_FIELD_PREFIX],
+  workHistory: [WORK_HISTORY_FROM_PREFIX, WORK_HISTORY_TO_PREFIX],
+  vocationalTrainings: [TRAINING_FROM_PREFIX, TRAINING_TO_PREFIX],
+};
 
 const getInitialForm = (user) => ({
   surname: user?.surname || "",
@@ -109,6 +156,9 @@ const getInitialForm = (user) => ({
 
   // Job Preferences
   preferredOccupations: [],
+  // Rev 3: up to three { occupation, industry } rows. preferredOccupations is kept
+  // in step with it (and still seeds it for a draft saved before Rev 3).
+  jobPreferences: [],
   preferredJobTypes: [],
   preferredWorkNature: [],
   preferredWorkLocationLocal: [],
@@ -124,18 +174,33 @@ const getInitialForm = (user) => ({
   schoolAttendedOther: "",
   course: "",
   yearGraduated: "",
+  // English and Filipino are fixed; every other language or dialect is a row in otherLanguages.
   languageProficiency: {
     English: emptyLanguageRow(),
     Filipino: emptyLanguageRow(),
-    Others: emptyLanguageRow(),
   },
-  languageOthersLabel: "",
+  otherLanguages: [],
   workHistory: [],
+  // Rev 3 (null = not answered yet)
+  currentlyInSchool: null,
+  awardsHonors: "",
 
   // Training & Eligibility
   vocationalTrainings: [],
   eligibilities: [],
   professionalLicenses: [],
+  currentlyInTraining: null,
+  languageCertifications: { tests: [], othersLabel: "", validityDate: "" },
+  dialects: [],
+  dialectOther: "",
+
+  // Skills (Rev 3)
+  twentyFirstCenturySkills: [],
+  technicalSkillsInformal: [],
+  technicalSkillsOther: "",
+
+  // Government ID (text only; files are never kept in the draft, only their names)
+  governmentId: emptyGovernmentId(),
 
   // NSRP Demographics
   civilStatus: "",
@@ -158,6 +223,11 @@ const getInitialForm = (user) => ({
 
   // Additional Demographics
   disability: [],
+  disabilityOther: "",
+  activelyLookingForWork: null,
+  lookingDuration: "",
+  willingToWorkImmediately: null,
+  availableWhen: "",
   is4psBeneficiary: false,
   _4psHouseholdId: "",
   isOfw: false,
@@ -170,94 +240,6 @@ const getInitialForm = (user) => ({
   unemploymentReason: "",
   laidoffCountry: "",
 });
-
-function CappedChipField({ label, hint, placeholder, values, cap, onAdd, onRemove, disabled, options }) {
-  const [input, setInput] = useState("");
-  const [open, setOpen] = useState(false);
-  const [highlighted, setHighlighted] = useState(-1);
-  const wrapRef = useRef(null);
-  const atCap = values.length >= cap;
-
-  const add = (raw) => {
-    const trimmed = (raw ?? input).trim();
-    if (!trimmed || atCap) return;
-    if (!values.some((v) => v.toLowerCase() === trimmed.toLowerCase())) onAdd(trimmed);
-    setInput("");
-    setOpen(false);
-    setHighlighted(-1);
-  };
-
-  const suggestions = useMemo(() => {
-    if (!options || !options.length) return [];
-    const q = input.trim().toLowerCase();
-    if (!q) return [];
-    const taken = new Set(values.map((v) => v.toLowerCase()));
-    return options.filter((o) => o.toLowerCase().includes(q) && !taken.has(o.toLowerCase())).slice(0, 8);
-  }, [options, input, values]);
-
-  useEffect(() => {
-    const onDocClick = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
-
-  const handleKeyDown = (e) => {
-    if (open && suggestions.length) {
-      if (e.key === "ArrowDown") { e.preventDefault(); setHighlighted((h) => Math.min(h + 1, suggestions.length - 1)); return; }
-      if (e.key === "ArrowUp") { e.preventDefault(); setHighlighted((h) => Math.max(h - 1, 0)); return; }
-      if (e.key === "Escape") { setOpen(false); return; }
-      if (e.key === "Enter" && highlighted >= 0) { e.preventDefault(); add(suggestions[highlighted]); return; }
-    }
-    if (e.key === "Enter") { e.preventDefault(); add(); }
-  };
-
-  return (
-    <div>
-      <span className="onboarding-label">{label} ({values.length}/{cap})</span>
-      {hint && <p className="onboarding-hint" style={{ marginTop: "0.25rem" }}>{hint}</p>}
-      <div className="skills-entry-row">
-        <div className="autosuggest" ref={wrapRef}>
-          <input
-            type="text"
-            value={input}
-            placeholder={atCap ? `Maximum of ${cap} reached` : placeholder}
-            onChange={(e) => { setInput(e.target.value); setOpen(true); setHighlighted(-1); }}
-            onFocus={() => input.trim() && setOpen(true)}
-            onKeyDown={handleKeyDown}
-            disabled={disabled || atCap}
-            autoComplete="off"
-            role="combobox"
-            aria-expanded={open && suggestions.length > 0}
-            aria-autocomplete="list"
-          />
-          {open && suggestions.length > 0 && (
-            <ul className="autosuggest-list" role="listbox">
-              {suggestions.map((s, i) => (
-                <li
-                  key={s}
-                  role="option"
-                  aria-selected={i === highlighted}
-                  className={i === highlighted ? "is-highlighted" : ""}
-                  onMouseDown={(e) => { e.preventDefault(); add(s); }}
-                >
-                  {s}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <button type="button" className="onboarding-add-btn" onClick={() => add()} disabled={disabled || atCap}>Add</button>
-      </div>
-      <div className="skills-tags-wrap">
-        {values.map((v) => (
-          <span key={v} className="skill-pill">{v} <button type="button" onClick={() => onRemove(v)} disabled={disabled}>×</button></span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 // Capped list of places chosen from the place picker (nothing can be typed freely).
 function PlaceChipField({ label, kind, placeholder, values, cap, onAdd, onRemove, disabled }) {
@@ -293,6 +275,17 @@ function RepeatEntryCard({ title, onRemove, disabled, children }) {
         <button type="button" className="onboarding-repeat-remove" onClick={onRemove} disabled={disabled}>Remove</button>
       </div>
       <div className="onboarding-fields">{children}</div>
+    </div>
+  );
+}
+
+// Yes / No pill pair for an optional-until-answered boolean (null = not answered).
+function YesNoPills({ value, onChange, disabled }) {
+  const { t } = useTranslation();
+  return (
+    <div className="pill-row">
+      <button type="button" aria-pressed={value === true} className={`pill-btn ${value === true ? "active" : ""}`} onClick={() => onChange(true)} disabled={disabled}>{t("nsrp.yes")}</button>
+      <button type="button" aria-pressed={value === false} className={`pill-btn ${value === false ? "active" : ""}`} onClick={() => onChange(false)} disabled={disabled}>{t("nsrp.no")}</button>
     </div>
   );
 }
@@ -334,11 +327,28 @@ export default function JobSeekerOnboarding() {
       vocationalTrainings: Array.isArray(formData?.vocationalTrainings) ? formData.vocationalTrainings : [],
       eligibilities: Array.isArray(formData?.eligibilities) ? formData.eligibilities : [],
       professionalLicenses: Array.isArray(formData?.professionalLicenses) ? formData.professionalLicenses : [],
+      // Rev 3 fields: a draft saved by an older build lacks them, so each gets a safe default.
+      jobPreferences: seedJobPreferences(formData),
+      twentyFirstCenturySkills: Array.isArray(formData?.twentyFirstCenturySkills) ? formData.twentyFirstCenturySkills : [],
+      technicalSkillsInformal: Array.isArray(formData?.technicalSkillsInformal) ? formData.technicalSkillsInformal : [],
+      dialects: Array.isArray(formData?.dialects) ? formData.dialects : [],
+      languageCertifications: {
+        ...defaultForm.languageCertifications,
+        ...(formData?.languageCertifications || {}),
+        tests: Array.isArray(formData?.languageCertifications?.tests) ? formData.languageCertifications.tests : [],
+      },
+      currentlyInSchool: typeof formData?.currentlyInSchool === "boolean" ? formData.currentlyInSchool : null,
+      currentlyInTraining: typeof formData?.currentlyInTraining === "boolean" ? formData.currentlyInTraining : null,
+      activelyLookingForWork: typeof formData?.activelyLookingForWork === "boolean" ? formData.activelyLookingForWork : null,
+      willingToWorkImmediately: typeof formData?.willingToWorkImmediately === "boolean" ? formData.willingToWorkImmediately : null,
+      governmentId: normalizeGovernmentId(formData?.governmentId),
       languageProficiency: {
         English: { ...defaultForm.languageProficiency.English, ...(formData?.languageProficiency?.English || {}) },
         Filipino: { ...defaultForm.languageProficiency.Filipino, ...(formData?.languageProficiency?.Filipino || {}) },
-        Others: { ...defaultForm.languageProficiency.Others, ...(formData?.languageProficiency?.Others || {}) },
       },
+      // A draft saved before this change holds the old "Others" row and the Step 6 dialects: they are folded
+      // into rows here (dialects become Speak + Understand rows). A draft that has rows keeps them as they are.
+      otherLanguages: migrateLegacyLanguages(formData || {}),
     };
   }, [user]);
 
@@ -402,13 +412,17 @@ export default function JobSeekerOnboarding() {
   const [error, setError] = useState("");
   // Field-level errors (shared error pattern). The blocking modal below stays only
   // for failures that are not about one field, such as the final submit failing.
-  const { errors, replaceErrors, clearFieldError, clearAll, focusFirstInvalid } = useFieldErrors();
+  const { errors, replaceErrors, setFieldError, clearFieldError, clearAll, focusFirstInvalid } = useFieldErrors();
   // Polite status line for the step list ("Complete Personal Details first.").
   const [navNotice, setNavNotice] = useState("");
   const [skillInput, setSkillInput] = useState("");
   // Set once the profile is submitted so the success screen isn't pre-empted by
   // the "already completed" redirect below once the auth context updates.
   const [finished, setFinished] = useState(false);
+  // The Rev 3 certification is an explicit act at submit time, so it lives outside the
+  // persisted draft: a restored draft (even one holding a stale nsrpConsent) starts unticked.
+  // The server stamps the date and form version when "true" is sent.
+  const [nsrpConsent, setNsrpConsent] = useState(false);
 
   const errorModalButtonRef = useRef(null);
 
@@ -424,17 +438,27 @@ export default function JobSeekerOnboarding() {
 
   const industrySuggestions = useMemo(() => {
     const fromIndustries = preferredIndustries.flatMap(ind => INDUSTRY_SKILLS[ind] || []);
-    const deduped = [...new Set(fromIndustries)];
-    return deduped.filter(skill => !skills.includes(skill));
+    const deduped = canonicalList(fromIndustries);
+    return deduped.filter(skill => !skills.some(held => sameSkill(held, skill)));
   }, [preferredIndustries, skills]);
 
+  // Built-in suggestions plus any skills an admin added in the Dropdown Catalogs.
+  const { options: ADMIN_SKILLS } = useSystemOptions("skill");
   const genericSuggestions = useMemo(() => {
-    return SUGGESTED_SKILLS.filter(skill => !skills.includes(skill) && !industrySuggestions.includes(skill));
-  }, [skills, industrySuggestions]);
-  const [resumeFile, setResumeFile] = useState(null);
-  const [validIdFile, setValidIdFile] = useState(null);
-  const [resumeError, setResumeError] = useState("");
-  const [validIdError, setValidIdError] = useState("");
+    const all = canonicalList([...SUGGESTED_SKILLS, ...ADMIN_SKILLS.filter(skill => !SUGGESTED_SKILLS.includes(skill))]);
+    return all.filter(skill => !skills.some(held => sameSkill(held, skill)) && !industrySuggestions.includes(skill));
+  }, [skills, industrySuggestions, ADMIN_SKILLS]);
+  // Government ID step: the chosen files live only in memory; `existing` is what the server has.
+  const [govIdFiles, setGovIdFiles] = useState({});
+  const [govIdExisting, setGovIdExisting] = useState(null);
+  const [govIdErrors, setGovIdErrors] = useState({});
+  const [govIdFileVersion, setGovIdFileVersion] = useState(0);
+  const { options: GOVERNMENT_ID_TYPES } = useSystemOptions("governmentIdType", { fallback: GOVERNMENT_ID_TYPES_FALLBACK });
+  useEffect(() => {
+    let alive = true;
+    governmentIdAPI.get().then(({ data }) => { if (alive) setGovIdExisting(data || null); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   // On mount, if user has onboarding completed, redirect
   useEffect(() => {
@@ -526,7 +550,21 @@ export default function JobSeekerOnboarding() {
     list[index] = { ...list[index], [key]: value };
     return { ...prev, [field]: list };
   });
-  const removeListItem = (field, index) => setForm(prev => ({ ...prev, [field]: (prev[field] || []).filter((_, i) => i !== index) }));
+  const removeListItem = (field, index) => {
+    setForm(prev => ({ ...prev, [field]: (prev[field] || []).filter((_, i) => i !== index) }));
+    if (ROW_ERROR_PREFIXES[field]) {
+      // Rating, name and date errors are keyed by row number: drop this row's and shift the later ones up.
+      const next = {};
+      Object.entries(errors).forEach(([name, entry]) => {
+        const prefix = ROW_ERROR_PREFIXES[field].find((p) => name.startsWith(p));
+        if (!prefix) { next[name] = entry; return; }
+        const row = Number(name.slice(prefix.length));
+        if (row < index) next[name] = entry;
+        else if (row > index) next[`${prefix}${row - 1}`] = entry;
+      });
+      replaceErrors(next);
+    }
+  };
 
   const addToCappedList = (field, value) => {
     setForm(prev => ({ ...prev, [field]: [...(prev[field] || []), value] }));
@@ -539,6 +577,36 @@ export default function JobSeekerOnboarding() {
     });
   const removeFromCappedList = (field, value) => setForm(prev => ({ ...prev, [field]: (prev[field] || []).filter(v => v !== value) }));
 
+  // Rev 3 occupation/industry rows. preferredOccupations follows the occupations so the
+  // step 4 check and anything still reading the old list stay consistent.
+  const updateJobPreferences = (rows) => {
+    const occupations = [...new Set(rows.map((row) => String(row?.occupation || "").trim()).filter(Boolean))];
+    setForm(prev => ({ ...prev, jobPreferences: rows, preferredOccupations: occupations }));
+    clearFieldError("jobPreferences");
+  };
+
+  // Work history is kept newest first, but only re-ordered once the person leaves the
+  // list (or moves on), never while they are typing a date.
+  const sortWorkHistoryNow = () => setForm(prev => {
+    const sorted = sortWorkHistory(prev.workHistory);
+    return sorted.every((entry, i) => entry === prev.workHistory[i]) ? prev : { ...prev, workHistory: sorted };
+  });
+  // Not on blur while a calendar is open or a pointer just started inside the list (see the hook): the picked date
+  // must land on the row it was opened for. Next still sorts.
+  const workHistoryLeaveProps = useSortOnSectionLeave(sortWorkHistoryNow);
+  // A work-history or training date was edited: store it and drop the inline errors it could have caused.
+  // Changing FROM also clears the TO error, because TO is checked against FROM again.
+  const updateWorkHistoryDate = (i, key, value) => {
+    updateListItem("workHistory", i, key, value);
+    clearFieldError(workHistoryToField(i));
+    if (key === "dateFrom") clearFieldError(workHistoryFromField(i));
+  };
+  const updateTrainingDate = (i, key, value) => {
+    updateListItem("vocationalTrainings", i, key, value);
+    clearFieldError(trainingToField(i));
+    if (key === "durationFrom") clearFieldError(trainingFromField(i));
+  };
+
   const toggleIndustry = (industry) => {
     clearFieldError("preferredIndustries");
     setPreferredIndustries(prev =>
@@ -549,9 +617,10 @@ export default function JobSeekerOnboarding() {
   };
 
   const addSkill = (value) => {
-    const trimmed = value.trim();
+    // Stored under the shared catalog's wording ("team work" -> "Teamwork"); anything else stays as typed (a custom skill).
+    const trimmed = canonicalSkillLabel(value.trim(), { categories: ["personal"] });
     if (!trimmed) return;
-    if (skills.some(skill => skill.toLowerCase() === trimmed.toLowerCase())) return;
+    if (skills.some(skill => sameSkill(skill, trimmed))) return;
     clearFieldError("skills");
     setSkills(prev => [...prev, trimmed]);
   };
@@ -559,43 +628,59 @@ export default function JobSeekerOnboarding() {
   const handleAddSkill = () => { addSkill(skillInput); setSkillInput(""); };
   const handleSkillKeyDown = (e) => { if (e.key === "Enter") { e.preventDefault(); handleAddSkill(); } };
 
-  const validateFile = (file, type) => {
-    if (!file) {
-      if (type === "resume") setResumeError("Resume file is required");
-      if (type === "validId") setValidIdError("Valid ID file is required");
-      return false;
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      const msg = `File size exceeds 5MB limit. Your file is ${(file.size / (1024 * 1024)).toFixed(2)}MB.`;
-      if (type === "resume") setResumeError(msg);
-      if (type === "validId") setValidIdError(msg);
-      return false;
-    }
-    const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-    if (type === "resume" && !allowedTypes.includes(file.type)) {
-      setResumeError("Invalid file type. Please upload PDF, DOC, or DOCX files.");
-      return false;
-    }
-    const allowedTypesWithImages = [...allowedTypes, 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
-    if (type === "validId" && !allowedTypesWithImages.includes(file.type)) {
-      setValidIdError("Invalid file type. Please upload PDF, DOC, DOCX, JPG, or PNG files.");
-      return false;
-    }
-    if (type === "resume") setResumeError("");
-    if (type === "validId") setValidIdError("");
-    return true;
+  // ---- Government ID step ----
+  const updateGovernmentId = (patch) => {
+    setForm(prev => ({ ...prev, governmentId: { ...normalizeGovernmentId(prev.governmentId), ...patch } }));
+    setGovIdErrors(prev => {
+      const next = { ...prev };
+      Object.keys(patch).forEach((key) => delete next[key]);
+      return next;
+    });
   };
-
-  const handleResumeChange = (e) => {
-    const file = e.target.files?.[0] || null;
-    if (file && validateFile(file, "resume")) setResumeFile(file);
-    else { setResumeFile(null); e.target.value = ''; }
+  const changeGovernmentIdFile = (side, file) => {
+    setGovIdFiles(prev => ({ ...prev, [side]: file }));
+    // The draft keeps only the file name, so a reload can ask for the file again.
+    updateGovernmentId({ [side === "front" ? "frontName" : "backName"]: file ? file.name : "" });
+    if (side === "front") setGovIdErrors(prev => { const next = { ...prev }; delete next.front; return next; });
   };
-
-  const handleValidIdChange = (e) => {
-    const file = e.target.files?.[0] || null;
-    if (file && validateFile(file, "validId")) setValidIdFile(file);
-    else { setValidIdFile(null); e.target.value = ''; }
+  // Something chosen on the step that the server does not have yet.
+  const governmentIdPending = () => {
+    const v = normalizeGovernmentId(form.governmentId);
+    if (!v.idType) return false;
+    if (govIdFiles.front || govIdFiles.back) return true;
+    return !govIdExisting?.hasFront || v.idType !== (govIdExisting?.idType || "") || Boolean(v.idNumber.trim());
+  };
+  // Validates and uploads the ID. Returns true when the step may be left.
+  const submitGovernmentId = async () => {
+    const v = normalizeGovernmentId(form.governmentId);
+    if (!v.idType) { setGovIdErrors({}); return true; } // nothing chosen: the step is skipped
+    const found = getGovernmentIdErrors(v, {
+      hasFront: Boolean(govIdFiles.front || govIdExisting?.hasFront),
+      hasNumber: Boolean(govIdExisting?.idNumberMasked),
+    });
+    setGovIdErrors(found);
+    const first = Object.keys(found)[0];
+    if (first) {
+      window.requestAnimationFrame(() => document.getElementById(`gid-${first}`)?.focus());
+      return false;
+    }
+    if (!governmentIdPending()) return true;
+    setSaving(true);
+    try {
+      const { data } = await governmentIdAPI.submit(buildGovernmentIdForm(v, govIdFiles));
+      setGovIdExisting(data || null);
+      setGovIdFiles({});
+      setGovIdFileVersion(n => n + 1);
+      updateGovernmentId({ idNumber: "", frontName: "", backName: "" });
+      return true;
+    } catch (err) {
+      const body = err.response?.data || {};
+      if (body.field) setGovIdErrors({ [body.field]: body.message || "Please check this field." });
+      setError(body.message || "Could not save your government ID. Please try again.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Shows this step's errors on the fields, focuses the first one, and returns
@@ -603,11 +688,19 @@ export default function JobSeekerOnboarding() {
   const FIELD_ORDER = {
     1: ["surname", "firstName", "phone", "dateOfBirth", "gender", "address"],
     2: ["preferredIndustries"],
-    3: ["skills"],
-    4: ["preferredOccupations", "availabilityStatus"],
-    5: ["educationalAttainment", "workExperience"],
+    3: ["skills", "twentyFirstCenturySkills", "technicalSkillsInformal", "technicalSkillsOther"],
+    4: ["jobPreferences", "availabilityStatus"],
+    5: ["educationalAttainment", "workExperience", "currentlyInSchool"],
+    // eligibilityName-<i> and eligibilityRating-<i> are per row, so they are found as "unlisted" fields.
+    6: ["currentlyInTraining", "languageCertifications", "languageOthersLabel", "dialects", "dialectOther"],
     7: ["civilStatus", "civilStatusOther", "citizenship", "placeOfBirth", "presentAddress"],
-    8: ["employmentStatus", "employmentType", "unemploymentReason", "laidoffCountry"],
+    8: ["disabilityOther", "employmentStatus", "employmentType", "unemploymentReason", "laidoffCountry", "activelyLookingForWork", "lookingDuration", "willingToWorkImmediately", "availableWhen"],
+    10: ["nsrpConsent"],
+  };
+  // The server names a few fields by their path inside an object.
+  const SERVER_FIELD_ALIASES = {
+    "languageCertifications.othersLabel": "languageOthersLabel",
+    "languageCertifications.validityDate": "languageCertifications",
   };
   const showStepErrors = (target) => {
     const found = getStepErrors(target, stepState, stepOpts);
@@ -618,11 +711,14 @@ export default function JobSeekerOnboarding() {
     return true;
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     setError("");
     setNavNotice("");
-    // Steps 6 and 9 are optional; every other step must be complete to continue.
+    // Steps 6, 9 and 10 are optional; every other step must be complete to continue.
     if (showStepErrors(step)) return;
+    if (step === 5) sortWorkHistoryNow();
+    // Government ID: skippable, but a chosen type needs its number and front image, and is uploaded here.
+    if (step === GOVERNMENT_ID_STEP && !(await submitGovernmentId())) return;
     setStep(prev => Math.min(prev + 1, SUCCESS_STEP));
   };
 
@@ -644,6 +740,27 @@ export default function JobSeekerOnboarding() {
       replaceErrors(found);
       window.requestAnimationFrame(() => focusFirstInvalid(FIELD_ORDER[gap] || [], found));
       return;
+    }
+    // Training & Eligibility is optional, but a rating that is filled in must be valid.
+    const eligibilityProblems = getStepErrors(6, stepState, stepOpts);
+    if (Object.keys(eligibilityProblems).length > 0) {
+      if (step !== 6) setStep(6);
+      replaceErrors(eligibilityProblems);
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => focusFirstInvalid([], eligibilityProblems)));
+      return;
+    }
+    // Rev 3 certification: not part of the step checks (the photo step stays optional), so it is checked here.
+    const consentError = getConsentError({ nsrpConsent });
+    if (consentError) {
+      if (step !== LAST_STEP) setStep(LAST_STEP);
+      replaceErrors({ nsrpConsent: consentError });
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => focusFirstInvalid(["nsrpConsent"], { nsrpConsent: consentError })));
+      return;
+    }
+    // A Government ID chosen but never uploaded (e.g. the step was left from the sidebar).
+    if (governmentIdPending()) {
+      if (step !== GOVERNMENT_ID_STEP) setStep(GOVERNMENT_ID_STEP);
+      if (!(await submitGovernmentId())) return;
     }
     setSaving(true);
     try {
@@ -684,8 +801,8 @@ export default function JobSeekerOnboarding() {
       data.append("course", form.course || "");
       data.append("yearGraduated", form.yearGraduated || "");
       data.append("languageProficiency", JSON.stringify(form.languageProficiency));
-      data.append("languageOthersLabel", form.languageOthersLabel || "");
-      data.append("workHistory", JSON.stringify(form.workHistory));
+      // otherLanguages is sent with the Rev 3 fields below; the server keeps languageOthersLabel in step.
+      data.append("workHistory", JSON.stringify(sortWorkHistory(form.workHistory)));
 
       // Training & Eligibility
       data.append("vocationalTrainings", JSON.stringify(form.vocationalTrainings));
@@ -725,8 +842,8 @@ export default function JobSeekerOnboarding() {
       data.append("unemploymentReason", form.unemploymentReason || "");
       data.append("laidoffCountry", form.laidoffCountry || "");
 
-      if (resumeFile) data.append("resumeFile", resumeFile);
-      if (validIdFile) data.append("validIdFile", validIdFile);
+      // NSRP Form 1 Rev 3 fields (JSON text for lists/objects, "true"/"false" for yes/no).
+      Object.entries(buildRev3Payload({ ...form, nsrpConsent })).forEach(([key, value]) => data.append(key, value));
 
       const { data: response } = await authAPI.updateProfile(data);
 
@@ -760,13 +877,14 @@ export default function JobSeekerOnboarding() {
       // A field-level server answer ({ code, field }) marks that field and returns the
       // person to the step that holds it; anything else uses the blocking message.
       const data = err.response?.data || {};
-      const stepOfField = Object.entries(FIELD_ORDER).find(([, fields]) => fields.includes(data.field));
-      if (data.field && stepOfField) {
+      const serverField = SERVER_FIELD_ALIASES[data.field] || data.field;
+      const stepOfField = Object.entries(FIELD_ORDER).find(([, fields]) => fields.includes(serverField));
+      if (serverField && stepOfField) {
         const mapped = mapServerError(err);
         setStep(Number(stepOfField[0]));
         const entry = mapped.key ? { key: mapped.key, params: data.params || {}, message: mapped.message } : { message: mapped.message };
-        replaceErrors({ [data.field]: entry });
-        window.requestAnimationFrame(() => focusFirstInvalid(FIELD_ORDER[Number(stepOfField[0])], { [data.field]: entry }));
+        replaceErrors({ [serverField]: entry });
+        window.requestAnimationFrame(() => focusFirstInvalid(FIELD_ORDER[Number(stepOfField[0])], { [serverField]: entry }));
       } else {
         setError(data.message || t("wizardErrors.submitFailed"));
       }
@@ -885,7 +1003,21 @@ export default function JobSeekerOnboarding() {
               <label>Middle Name <span className="onboarding-optional">(optional)</span><input type="text" value={form.middleName || ""} onChange={e => updateField("middleName", e.target.value)} disabled={saving} /></label>
               <label>Suffix <span className="onboarding-optional">(optional)</span><input type="text" placeholder="Jr., III, etc." value={form.suffix || ""} onChange={e => updateField("suffix", e.target.value)} disabled={saving} /></label>
               <PhoneInput id="phone" name="phone" value={form.phone || ""} onChange={(v) => updateField("phone", v)} error={errors.phone} required disabled={saving} />
-              <label className="onboarding-dob">Date of Birth <input type="date" value={form.dateOfBirth || ""} onChange={e => updateField("dateOfBirth", e.target.value)} {...ariaFor(errors, "dateOfBirth")} disabled={saving} readOnly={Boolean(user?.dateOfBirth)} aria-readonly={Boolean(user?.dateOfBirth)} />{user?.dateOfBirth ? <small className="onboarding-optional">{t("ageGate.dobLockedProfile")}</small> : null}<FieldError id="dateOfBirth" error={errors.dateOfBirth} /></label>
+              <div className="onboarding-dob">
+                <DateField
+                  id="dateOfBirth"
+                  name="dateOfBirth"
+                  label="Date of Birth"
+                  value={form.dateOfBirth || ""}
+                  onChange={(v) => updateField("dateOfBirth", v)}
+                  max={todayIso()}
+                  maxMessage={t("wizardErrors.dateOfBirthFuture")}
+                  error={errors.dateOfBirth}
+                  disabled={saving}
+                  readOnly={Boolean(user?.dateOfBirth)}
+                  helperText={user?.dateOfBirth ? t("ageGate.dobLockedProfile") : undefined}
+                />
+              </div>
             </div>
             <FieldGroup id="gender" legend={<span className="onboarding-label">Gender</span>} error={errors.gender}>
               <div className="pill-row">
@@ -1008,6 +1140,30 @@ export default function JobSeekerOnboarding() {
               </div>
             </>
           )}
+
+          <div className="onboarding-section">
+            <TwentyFirstCenturySkills
+              value={form.twentyFirstCenturySkills}
+              onChange={(next) => updateField("twentyFirstCenturySkills", next)}
+              errors={errors}
+              t={t}
+              disabled={saving}
+              required
+            />
+          </div>
+          <div className="onboarding-section">
+            <TechnicalSkillsInformal
+              value={{ technicalSkillsInformal: form.technicalSkillsInformal, technicalSkillsOther: form.technicalSkillsOther }}
+              onChange={(next) => {
+                setForm(prev => ({ ...prev, ...next }));
+                clearFieldError("technicalSkillsInformal");
+                clearFieldError("technicalSkillsOther");
+              }}
+              errors={errors}
+              t={t}
+              disabled={saving}
+            />
+          </div>
         </div>
       )}
 
@@ -1020,19 +1176,15 @@ export default function JobSeekerOnboarding() {
               <span className="onboarding-section-icon" aria-hidden="true">1</span>
               Preferred Occupations
             </h3>
-            <FieldGroup id="preferredOccupations" error={errors.preferredOccupations}>
-            <CappedChipField
-              label="Occupations"
-              hint="List up to 4, in order of preference."
-              placeholder="e.g. Administrative Assistant"
-              values={form.preferredOccupations}
-              cap={4}
-              options={PH_JOB_TITLES}
-              onAdd={(v) => addToCappedList("preferredOccupations", v)}
-              onRemove={(v) => removeFromCappedList("preferredOccupations", v)}
+            <JobPreferenceRows
+              value={form.jobPreferences}
+              onChange={updateJobPreferences}
+              errors={errors}
+              t={t}
+              occupationOptions={PH_JOB_TITLES}
+              validateOnBlur
               disabled={saving}
             />
-            </FieldGroup>
           </div>
 
           <div className="onboarding-section">
@@ -1113,7 +1265,7 @@ export default function JobSeekerOnboarding() {
             <div className="onboarding-fields">
               <FieldGroup id="availabilityStatus" legend={<span className="onboarding-label">Availability Status</span>} error={errors.availabilityStatus}>
                 <div className="pill-row">
-                  {["Actively Looking", "Open to Offers", "Currently Employed"].map(opt => (
+                  {["Actively Looking", "Currently Employed", "Open to Offers"].map(opt => (
                     <button key={opt} type="button" className={`pill-btn ${form.availabilityStatus === opt ? "active" : ""}`} onClick={() => updateField("availabilityStatus", opt)} disabled={saving}>{opt}</button>
                   ))}
                 </div>
@@ -1137,14 +1289,9 @@ export default function JobSeekerOnboarding() {
                 <label>Educational Attainment
                   <select {...ariaFor(errors, "educationalAttainment")} value={form.educationalAttainment || ""} onChange={e => { updateField("educationalAttainment", e.target.value); updateField("schoolAttended", ""); updateField("course", ""); }} disabled={saving}>
                     <option value="">Select</option>
-                    <option value="Elementary Graduate">Elementary Graduate</option>
-                    <option value="High School Graduate">High School Graduate</option>
-                    <option value="Senior High School Graduate">Senior High School Graduate</option>
-                    <option value="Vocational / TESDA">Vocational / TESDA</option>
-                    <option value="College Undergraduate">College Undergraduate</option>
-                    <option value="College Graduate">College Graduate</option>
-                    <option value="Master's Degree">Master's Degree</option>
-                    <option value="Doctorate">Doctorate</option>
+                    {educationOptionsFor(form.educationalAttainment).map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                   <FieldError id="educationalAttainment" error={errors.educationalAttainment} />
                 </label>
@@ -1159,6 +1306,10 @@ export default function JobSeekerOnboarding() {
                   <FieldError id="workExperience" error={errors.workExperience} />
                 </label>
               </div>
+
+              <FieldGroup id="currentlyInSchool" legend={<span className="onboarding-label">{t("nsrp.onboarding.inSchoolLegend")}</span>} error={errors.currentlyInSchool}>
+                <YesNoPills value={form.currentlyInSchool} onChange={(v) => updateField("currentlyInSchool", v)} disabled={saving} />
+              </FieldGroup>
 
               {schoolOptions.length > 0 && (
                 <label>School Attended
@@ -1193,8 +1344,17 @@ export default function JobSeekerOnboarding() {
                   </label>
                 </div>
               )}
-              <label>Year Graduated <span className="onboarding-optional">(optional)</span>
-                <input type="text" inputMode="numeric" maxLength={4} placeholder="e.g. 2022" value={form.yearGraduated || ""} onChange={e => updateField("yearGraduated", e.target.value)} disabled={saving} />
+              <DateField
+                id="yearGraduated"
+                name="yearGraduated"
+                precision="month"
+                label={<>Year Graduated <span className="onboarding-optional">(optional)</span></>}
+                value={form.yearGraduated || ""}
+                onChange={(v) => updateField("yearGraduated", v)}
+                disabled={saving}
+              />
+              <label>{t("nsrp.onboarding.awardsHonors")} <span className="onboarding-optional">(optional)</span>
+                <input type="text" maxLength={300} value={form.awardsHonors || ""} onChange={e => updateField("awardsHonors", e.target.value)} disabled={saving} />
               </label>
             </div>
           </div>
@@ -1206,9 +1366,9 @@ export default function JobSeekerOnboarding() {
             </h3>
             <LanguageProficiencyTable
               value={form.languageProficiency}
-              othersLabel={form.languageOthersLabel || ""}
+              rows={form.otherLanguages}
               onChange={(next) => updateField("languageProficiency", next)}
-              onOthersLabelChange={(label) => updateField("languageOthersLabel", label)}
+              onRowsChange={(next) => updateField("otherLanguages", next)}
               disabled={saving}
             />
           </div>
@@ -1218,7 +1378,8 @@ export default function JobSeekerOnboarding() {
               <span className="onboarding-section-icon" aria-hidden="true">3</span>
               Work History <span className="onboarding-optional">(optional)</span>
             </h3>
-            <p className="onboarding-hint">Add your most recent employers, if any.</p>
+            <p className="onboarding-hint">{t("nsrp.onboarding.workHistoryHint")}</p>
+            <div id="workHistory-section" {...workHistoryLeaveProps}>
             {form.workHistory.map((entry, i) => (
               <RepeatEntryCard key={i} title={`Employer ${i + 1}`} onRemove={() => removeListItem("workHistory", i)} disabled={saving}>
                 <div className="onboarding-field-grid">
@@ -1245,18 +1406,44 @@ export default function JobSeekerOnboarding() {
                   <label>Status
                     <select value={entry.status || ""} onChange={e => updateListItem("workHistory", i, "status", e.target.value)} disabled={saving}>
                       <option value="">Select</option>
-                      {WORK_HISTORY_STATUS_OPTIONS.map((s) => (
+                      {appointmentStatusOptionsFor(entry.status).map((s) => (
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
                   </label>
                 </div>
                 <div className="onboarding-field-grid">
-                  <label>From <input type="date" value={entry.dateFrom || ""} onChange={e => updateListItem("workHistory", i, "dateFrom", e.target.value)} disabled={saving} /></label>
-                  <label>To <input type="date" value={entry.dateTo || ""} onChange={e => updateListItem("workHistory", i, "dateTo", e.target.value)} disabled={saving} /></label>
+                  <DateField
+                    id={workHistoryFromField(i)}
+                    name={workHistoryFromField(i)}
+                    precision="month"
+                    label={t("nsrp.onboarding.dateFrom")}
+                    value={entry.dateFrom || ""}
+                    onChange={(v) => updateWorkHistoryDate(i, "dateFrom", v)}
+                    max={currentMonthIso()}
+                    maxMessage={t("wizardErrors.workHistoryFromFuture")}
+                    error={errors[workHistoryFromField(i)]}
+                    disabled={saving}
+                  />
+                  <DateField
+                    id={workHistoryToField(i)}
+                    name={workHistoryToField(i)}
+                    precision="month"
+                    label={t("nsrp.onboarding.dateTo")}
+                    value={entry.dateTo || ""}
+                    onChange={(v) => updateWorkHistoryDate(i, "dateTo", v)}
+                    min={monthValue(entry.dateFrom) || undefined}
+                    minMessage={t("wizardErrors.workHistoryToBeforeFrom")}
+                    error={errors[workHistoryToField(i)]}
+                    disabled={saving}
+                  />
                 </div>
+                {endedOverTenYearsAgo(entry) && (
+                  <p className="onboarding-hint" role="status">{t("nsrp.onboarding.olderThanTenYears")}</p>
+                )}
               </RepeatEntryCard>
             ))}
+            </div>
             <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("workHistory", { companyName: "", address: "", position: "", dateFrom: "", dateTo: "", status: "" })} disabled={saving}>+ Add employer</button>
           </div>
         </div>
@@ -1271,6 +1458,9 @@ export default function JobSeekerOnboarding() {
               <span className="onboarding-section-icon" aria-hidden="true">1</span>
               Technical/Vocational Training
             </h3>
+            <FieldGroup id="currentlyInTraining" legend={<span className="onboarding-label">{t("nsrp.onboarding.inTrainingLegend")}</span>} error={errors.currentlyInTraining}>
+              <YesNoPills value={form.currentlyInTraining} onChange={(v) => updateField("currentlyInTraining", v)} disabled={saving} />
+            </FieldGroup>
             {form.vocationalTrainings.map((entry, i) => (
               <RepeatEntryCard key={i} title={`Training ${i + 1}`} onRemove={() => removeListItem("vocationalTrainings", i)} disabled={saving}>
                 <label>Training/Vocational Course <input type="text" value={entry.course || ""} onChange={e => updateListItem("vocationalTrainings", i, "course", e.target.value)} disabled={saving} /></label>
@@ -1285,13 +1475,34 @@ export default function JobSeekerOnboarding() {
                   <label>Institution Name <input type="text" value={entry.institutionOther || ""} onChange={e => updateListItem("vocationalTrainings", i, "institutionOther", e.target.value)} disabled={saving} /></label>
                 )}
                 <div className="onboarding-field-grid">
-                  <label>Duration From <input type="month" value={entry.durationFrom || ""} onChange={e => updateListItem("vocationalTrainings", i, "durationFrom", e.target.value)} disabled={saving} /></label>
-                  <label>Duration To <input type="month" value={entry.durationTo || ""} onChange={e => updateListItem("vocationalTrainings", i, "durationTo", e.target.value)} disabled={saving} /></label>
+                  <DateField
+                    id={trainingFromField(i)}
+                    name={trainingFromField(i)}
+                    label="Duration From"
+                    value={entry.durationFrom || ""}
+                    onChange={(v) => updateTrainingDate(i, "durationFrom", v)}
+                    error={errors[trainingFromField(i)]}
+                    disabled={saving}
+                  />
+                  <DateField
+                    id={trainingToField(i)}
+                    name={trainingToField(i)}
+                    label="Duration To"
+                    value={entry.durationTo || ""}
+                    onChange={(v) => updateTrainingDate(i, "durationTo", v)}
+                    min={/^\d{4}-\d{2}(-\d{2})?$/.test(entry.durationFrom || "") ? entry.durationFrom : undefined}
+                    minMessage={t("wizardErrors.trainingToBeforeFrom")}
+                    error={errors[trainingToField(i)]}
+                    disabled={saving}
+                  />
                 </div>
                 <label>Certificate Received <input type="text" placeholder="e.g. NC II" value={entry.certificate || ""} onChange={e => updateListItem("vocationalTrainings", i, "certificate", e.target.value)} disabled={saving} /></label>
+                <FieldGroup id={`trainingCompleted-${i}`} legend={<span className="onboarding-label">{t("nsrp.onboarding.completedLegend")}</span>}>
+                  <YesNoPills value={typeof entry.completed === "boolean" ? entry.completed : null} onChange={(v) => updateListItem("vocationalTrainings", i, "completed", v)} disabled={saving} />
+                </FieldGroup>
               </RepeatEntryCard>
             ))}
-            <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("vocationalTrainings", { course: "", institution: "", institutionOther: "", durationFrom: "", durationTo: "", certificate: "" })} disabled={saving}>+ Add training</button>
+            <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("vocationalTrainings", { course: "", institution: "", institutionOther: "", durationFrom: "", durationTo: "", certificate: "", completed: null })} disabled={saving}>+ Add training</button>
           </div>
 
           <div className="onboarding-section">
@@ -1302,23 +1513,61 @@ export default function JobSeekerOnboarding() {
             {form.eligibilities.map((entry, i) => (
               <RepeatEntryCard key={i} title={`Eligibility ${i + 1}`} onRemove={() => removeListItem("eligibilities", i)} disabled={saving}>
                 <label>Eligibility
+                  <div className={errors[`eligibilityName-${i}`] ? "ds-invalid-wrap" : undefined}>
                   <Autosuggest
+                    id={`eligibilityName-${i}`}
                     enhanced
                     value={entry.name || ""}
-                    onChange={(v) => updateListItem("eligibilities", i, "name", v)}
+                    onChange={(v) => {
+                      updateListItem("eligibilities", i, "name", v);
+                      clearFieldError(`eligibilityName-${i}`);
+                      // A date that is not one of the listed CSE exam dates cannot stay when the row becomes a CSE one.
+                      if (isCseEligibility(v) && !isCseEligibility(entry.name) && entry.examDate && !isListedExamDate(entry.examDate)) {
+                        updateListItem("eligibilities", i, "examDate", "");
+                      }
+                    }}
                     options={CIVIL_SERVICE_ELIGIBILITIES}
                     placeholder={t("suggest.placeholder")}
                     maxLength={120}
                     disabled={saving}
                   />
+                  </div>
+                  <FieldError id={`eligibilityName-${i}`} error={errors[`eligibilityName-${i}`]} />
                 </label>
                 <div className="onboarding-field-grid">
-                  <label>Rating <input type="text" value={entry.rating || ""} onChange={e => updateListItem("eligibilities", i, "rating", e.target.value)} disabled={saving} /></label>
-                  <label>Date of Examination <input type="date" value={entry.examDate || ""} onChange={e => updateListItem("eligibilities", i, "examDate", e.target.value)} disabled={saving} /></label>
+                  <label>Rating <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={RATING_PLACEHOLDER}
+                    {...ariaFor(errors, ratingFieldName(i))}
+                    value={entry.rating || ""}
+                    onChange={e => { updateListItem("eligibilities", i, "rating", sanitizeRating(e.target.value)); clearFieldError(ratingFieldName(i)); }}
+                    onBlur={() => { const problem = ratingError(entry.rating); if (problem) setFieldError(ratingFieldName(i), problem); }}
+                    disabled={saving}
+                  /><FieldError id={ratingFieldName(i)} error={errors[ratingFieldName(i)]} /></label>
+                  <EligibilityExamDate
+                    id={`eligibility-date-${i}`}
+                    label="Date of Examination"
+                    entry={entry}
+                    onChange={(v) => updateListItem("eligibilities", i, "examDate", v)}
+                    disabled={saving}
+                  />
+                </div>
+                <div className="onboarding-field-grid">
+                  <label>{t("nsrp.onboarding.licenseNumber")} <span className="onboarding-optional">(optional)</span>
+                    <input type="text" maxLength={50} value={entry.licenseNumber || ""} onChange={e => { updateListItem("eligibilities", i, "licenseNumber", e.target.value); clearFieldError(`eligibilityName-${i}`); }} disabled={saving} />
+                  </label>
+                  <DateField
+                    id={`eligibility-expiry-${i}`}
+                    label={<>{t("nsrp.onboarding.expiryDate")} <span className="onboarding-optional">(optional)</span></>}
+                    value={entry.expiryDate || ""}
+                    onChange={(v) => { updateListItem("eligibilities", i, "expiryDate", v); clearFieldError(`eligibilityName-${i}`); }}
+                    disabled={saving}
+                  />
                 </div>
               </RepeatEntryCard>
             ))}
-            <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("eligibilities", { name: "", rating: "", examDate: "" })} disabled={saving}>+ Add eligibility</button>
+            <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("eligibilities", { name: "", rating: "", examDate: "", licenseNumber: "", expiryDate: "" })} disabled={saving}>+ Add eligibility</button>
           </div>
 
           <div className="onboarding-section">
@@ -1332,6 +1581,7 @@ export default function JobSeekerOnboarding() {
                   <label>License
                     <Autosuggest
                       enhanced
+                      showOnFocus
                       value={entry.name || ""}
                       onChange={(v) => updateListItem("professionalLicenses", i, "name", v)}
                       options={PRC_PROFESSIONS}
@@ -1340,11 +1590,35 @@ export default function JobSeekerOnboarding() {
                       disabled={saving}
                     />
                   </label>
-                  <label>Valid Until <input type="date" value={entry.validUntil || ""} onChange={e => updateListItem("professionalLicenses", i, "validUntil", e.target.value)} disabled={saving} /></label>
+                  <DateField
+                    id={`license-valid-until-${i}`}
+                    label="Valid Until"
+                    value={entry.validUntil || ""}
+                    onChange={(v) => updateListItem("professionalLicenses", i, "validUntil", v)}
+                    disabled={saving}
+                  />
                 </div>
               </RepeatEntryCard>
             ))}
             <button type="button" className="onboarding-add-row-btn" onClick={() => addListItem("professionalLicenses", { name: "", validUntil: "" })} disabled={saving}>+ Add license</button>
+          </div>
+
+          <div className="onboarding-section">
+            <h3 className="onboarding-section-title">
+              <span className="onboarding-section-icon" aria-hidden="true">4</span>
+              {t("nsrp.onboarding.languageSectionTitle")}
+            </h3>
+            <LanguageCertifications
+              value={form.languageCertifications}
+              onChange={(next) => {
+                setForm(prev => ({ ...prev, languageCertifications: next }));
+                clearFieldError("languageOthersLabel");
+                clearFieldError("languageCertifications");
+              }}
+              errors={errors}
+              t={t}
+              disabled={saving}
+            />
           </div>
 
           <button type="button" className="skip-link" onClick={handleNext} disabled={saving}>Skip this step — I'll fill this in later</button>
@@ -1372,7 +1646,7 @@ export default function JobSeekerOnboarding() {
                 <label>Civil Status
                   <select {...ariaFor(errors, "civilStatus")} value={form.civilStatus || ""} onChange={e => updateField("civilStatus", e.target.value)} disabled={saving}>
                     <option value="">Select</option>
-                    {CIVIL_STATUS_OPTIONS.map((cs) => (
+                    {civilStatusOptionsFor(form.civilStatus).map((cs) => (
                       <option key={cs} value={cs}>{cs === CIVIL_STATUS_OTHER ? t("profile.civilStatus.other") : cs}</option>
                     ))}
                   </select>
@@ -1428,17 +1702,16 @@ export default function JobSeekerOnboarding() {
           <div className="onboarding-section">
             <h3 className="onboarding-section-title">
               <span className="onboarding-section-icon" aria-hidden="true">2</span>
-              Government IDs <span className="onboarding-optional">(optional)</span>
+              Government ID Numbers <span className="onboarding-optional">(optional)</span>
             </h3>
+            <p className="onboarding-hint-text">Select the IDs you have, then enter their numbers.</p>
             <div className="onboarding-fields">
-              <div className="onboarding-field-grid">
-                <label>TIN <span className="onboarding-optional">(optional)</span> <input type="text" value={form.tin || ""} onChange={e => updateField("tin", e.target.value)} disabled={saving} /></label>
-                <label>GSIS/SSS ID No. <span className="onboarding-optional">(optional)</span> <input type="text" value={form.sssGsisNo || ""} onChange={e => updateField("sssGsisNo", e.target.value)} disabled={saving} /></label>
-              </div>
-              <div className="onboarding-field-grid">
-                <label>PAG-IBIG No. <span className="onboarding-optional">(optional)</span> <input type="text" value={form.pagibigNo || ""} onChange={e => updateField("pagibigNo", e.target.value)} disabled={saving} /></label>
-                <label>PhilHealth No. <span className="onboarding-optional">(optional)</span> <input type="text" value={form.philhealthNo || ""} onChange={e => updateField("philhealthNo", e.target.value)} disabled={saving} /></label>
-              </div>
+              <GovernmentIdNumbersField
+                variant="onboarding"
+                values={form}
+                onChange={(key, value) => updateField(key, value)}
+                disabled={saving}
+              />
             </div>
           </div>
 
@@ -1628,17 +1901,24 @@ export default function JobSeekerOnboarding() {
               <div>
                 <span className="onboarding-label">Disability (select all that apply)</span>
                 <div className="checkbox-row">
-                  {["Visual", "Hearing", "Speech", "Physical", "Others"].map(d => (
+                  {["Visual", "Hearing", "Speech", "Physical", OTHERS].map(d => (
                     <label key={d} className="checkbox-label">
                       <input type="checkbox" checked={form.disability.includes(d)} onChange={e => {
                         if (e.target.checked) setForm(prev => ({ ...prev, disability: [...prev.disability, d] }));
-                        else setForm(prev => ({ ...prev, disability: prev.disability.filter(item => item !== d) }));
+                        else setForm(prev => ({ ...prev, disability: prev.disability.filter(item => item !== d), ...(d === OTHERS ? { disabilityOther: "" } : {}) }));
+                        if (d === OTHERS) clearFieldError("disabilityOther");
                       }} disabled={saving} />
-                      {d}
+                      {d === OTHERS ? t("nsrp.onboarding.disabilityOthers") : d}
                     </label>
                   ))}
                 </div>
               </div>
+              {form.disability.includes(OTHERS) && (
+                <label>{t("nsrp.onboarding.disabilityOtherLabel")}
+                  <input type="text" maxLength={100} {...ariaFor(errors, "disabilityOther")} value={form.disabilityOther || ""} onChange={e => updateField("disabilityOther", e.target.value)} disabled={saving} />
+                  <FieldError id="disabilityOther" error={errors.disabilityOther} />
+                </label>
+              )}
               <div>
                 <span className="onboarding-label">4Ps Beneficiary</span>
                 <div className="pill-row">
@@ -1679,7 +1959,14 @@ export default function JobSeekerOnboarding() {
                   )}
                   <div className="onboarding-field-grid">
                     <label>Passport No. <span className="onboarding-optional">(optional)</span><input type="text" value={form.passportNo || ""} onChange={e => updateField("passportNo", e.target.value)} disabled={saving} /></label>
-                    <label>Passport Expiry Date <span className="onboarding-optional">(optional)</span><input type="date" value={form.passportExpiryDate || ""} onChange={e => updateField("passportExpiryDate", e.target.value)} disabled={saving} /></label>
+                    <DateField
+                      id="passportExpiryDate"
+                      name="passportExpiryDate"
+                      label={<>Passport Expiry Date <span className="onboarding-optional">(optional)</span></>}
+                      value={form.passportExpiryDate || ""}
+                      onChange={(v) => updateField("passportExpiryDate", v)}
+                      disabled={saving}
+                    />
                   </div>
                 </>
               )}
@@ -1742,10 +2029,51 @@ export default function JobSeekerOnboarding() {
               )}
             </div>
           </div>
+
+          <div className="onboarding-section">
+            <h3 className="onboarding-section-title">
+              <span className="onboarding-section-icon" aria-hidden="true">4</span>
+              {t("nsrp.onboarding.lookingSectionTitle")}
+            </h3>
+            <ActivelyLookingFields
+              value={{
+                activelyLookingForWork: form.activelyLookingForWork,
+                lookingDuration: form.lookingDuration,
+                willingToWorkImmediately: form.willingToWorkImmediately,
+                availableWhen: form.availableWhen,
+              }}
+              onChange={(next) => {
+                setForm(prev => ({ ...prev, ...next }));
+                ["activelyLookingForWork", "lookingDuration", "willingToWorkImmediately", "availableWhen"].forEach(clearFieldError);
+              }}
+              errors={errors}
+              t={t}
+              disabled={saving}
+            />
+          </div>
         </div>
       )}
 
-      {step === 9 && (
+      {step === GOVERNMENT_ID_STEP && (
+        <div className="onboarding-step">
+          <p className="onboarding-subtitle">
+            Optional — add a government ID so PESO can verify your identity. You can skip this and add it later from your profile.
+          </p>
+          <GovernmentIdSection
+            value={form.governmentId}
+            onChange={updateGovernmentId}
+            files={govIdFiles}
+            onFileChange={changeGovernmentIdFile}
+            existing={govIdExisting}
+            errors={govIdErrors}
+            typeOptions={GOVERNMENT_ID_TYPES}
+            disabled={saving}
+            fileVersion={govIdFileVersion}
+          />
+        </div>
+      )}
+
+      {step === PROFILE_PHOTO_STEP && (
         <div className="onboarding-step">
           <p className="onboarding-subtitle">
             Optional — a photo helps employers recognize you. You can skip this and add one later from your profile.
@@ -1756,10 +2084,20 @@ export default function JobSeekerOnboarding() {
             onUploaded={(url) => setUser((prev) => ({ ...prev, profileImage: url }))}
             disabled={saving}
           />
-          <div className="id-ocr-grid">
-            <label>{t("settings.account.idOcr.upload")}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={handleValidIdChange} disabled={saving} />{validIdError && <span role="alert">{validIdError}</span>}</label>
-            <label>{t("settings.account.idOcr.resume")}<input type="file" accept=".pdf,.doc,.docx" onChange={handleResumeChange} disabled={saving} />{resumeError && <span role="alert">{resumeError}</span>}</label>
-          </div>
+          <OnboardingProfilePreview
+            user={user}
+            form={form}
+            skills={skills}
+            preferredIndustries={preferredIndustries}
+            onEditStep={goToStep}
+          />
+          <NsrpConsent
+            value={nsrpConsent}
+            onChange={(checked) => { setNsrpConsent(checked); clearFieldError("nsrpConsent"); }}
+            errors={errors}
+            t={t}
+            disabled={saving}
+          />
         </div>
       )}
 

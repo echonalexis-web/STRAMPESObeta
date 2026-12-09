@@ -42,10 +42,10 @@ const SEVERITY_META = {
 
 const REPORT_STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
-  { value: "open", label: "Open" },
-  { value: "under_review", label: "Under review" },
   { value: "action_taken", label: "Action taken" },
   { value: "dismissed", label: "Dismissed" },
+  { value: "open", label: "Open" },
+  { value: "under_review", label: "Under review" },
 ];
 
 // The four decisions an admin can reach on a report, as weighted buttons rather

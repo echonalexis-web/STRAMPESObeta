@@ -19,7 +19,9 @@ import { adminAPI } from "../../services/api";
 import SecureFileLink from "../../components/SecureFileLink";
 import { IdOcrSummary } from "../../components/IdOcrReview";
 import IdEvidence from "../../components/IdEvidence";
+import { GovernmentIdStatusSummary, GovernmentIdReviewControl } from "../../components/GovernmentIdStatus";
 import StateBlock from "../../components/StateBlock";
+import PesoAssessmentCard from "../../components/admin/PesoAssessmentCard";
 import UnlockLoginControl from "../../components/UnlockLoginControl";
 import ResetPasswordControl from "../../components/ResetPasswordControl";
 import { isUsernameSignupEnabled } from "../../utils/usernameSignup";
@@ -346,6 +348,13 @@ export default function UserProfileView() {
                 <IdEvidence value={user.validIdFile} label={t("staffRecovery.fields.governmentIdFile")} />
                 <p>{user.governmentIdType} {user.governmentIdNumber}</p>
                 <IdOcrSummary ocr={user.governmentIdOcr} />
+                <GovernmentIdStatusSummary source={user} />
+                {user.validIdFile && (
+                  <GovernmentIdReviewControl
+                    userId={String(user._id || user.id)}
+                    onReviewed={(result) => setUser((prev) => ({ ...prev, governmentIdVerificationStatus: result.status, governmentIdRejectionReason: result.rejectionReason }))}
+                  />
+                )}
               </Field>}
               {isEmployer ? (
                 <>
@@ -359,6 +368,15 @@ export default function UserProfileView() {
               ) : null}
             </dl>
           </section>
+          {isJobseeker ? (
+            <PesoAssessmentCard
+              assessment={profile?.pesoAssessment || null}
+              onSave={async (payload) => {
+                const { data } = await adminAPI.updatePesoAssessment(String(user._id || userId), payload);
+                setProfile((prev) => ({ ...(prev || {}), pesoAssessment: data?.pesoAssessment || null }));
+              }}
+            />
+          ) : null}
         </main>
 
         {viewer?.role === "superadmin" && (isEmployer || isJobseeker) ? (

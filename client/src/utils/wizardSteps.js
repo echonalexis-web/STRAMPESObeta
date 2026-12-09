@@ -9,15 +9,27 @@
 import { meetsMinimumAccountAge } from "./age.js";
 import { parsePhone } from "./phoneIntl.js";
 import { makeError, phoneErrorEntry } from "./formErrors.js";
+import { eligibilityRatingErrors } from "./eligibilityFields.js";
+import {
+  twentyFirstCenturySkillsErrors,
+  technicalSkillsOtherErrors,
+  disabilityOtherErrors,
+  trainingRev3Errors,
+  lookingDurationErrors,
+} from "./nsrpRev3Errors.js";
+import { todayIso } from "./dateField.js";
+import { workHistoryDateErrors, trainingDateErrors } from "./workHistoryDates.js";
 import {
   EMPLOYMENT_STATUS_NOT_APPLICABLE,
   UNEMPLOYMENT_REASON_NOT_APPLICABLE,
 } from "../constants/profileOptions.js";
 
 export const MIN_AGE = 15;
-export const TOTAL_STEPS = 9;
-// Training & Eligibility (6) and Profile Photo (9) can always be skipped.
-export const OPTIONAL_STEPS = [6, 9];
+export const TOTAL_STEPS = 10;
+// Training & Eligibility (6), Government ID (9) and Profile Photo (10) can be skipped.
+// Government ID's own checks (a chosen type needs its number and front image) run in the
+// wizard's Next handler, since they depend on the attached files.
+export const OPTIONAL_STEPS = [6, 9, 10];
 export const CIVIL_STATUS_OTHER_VALUE = "Other";
 
 const blank = (value) => !String(value ?? "").trim();
@@ -50,6 +62,7 @@ export const getStepErrors = (step, state, opts = {}) => {
     }
 
     if (!form.dateOfBirth) need(errors, "dateOfBirth", "dateOfBirth");
+    else if (String(form.dateOfBirth).slice(0, 10) > todayIso()) need(errors, "dateOfBirth", "dateOfBirthFuture");
     else if (!meetsMinimumAccountAge(form.dateOfBirth)) need(errors, "dateOfBirth", "dateOfBirthAge", { min: MIN_AGE });
     if (!form.gender) need(errors, "gender", "gender");
     if (blank(form.address)) need(errors, "address", "address");
@@ -59,21 +72,32 @@ export const getStepErrors = (step, state, opts = {}) => {
     need(errors, "preferredIndustries", "industries");
   }
 
-  if (step === 3 && (state?.skills || []).length < 1) {
-    need(errors, "skills", "skills");
+  if (step === 3) {
+    if ((state?.skills || []).length < 1) need(errors, "skills", "skills");
+    // Rev 3: exactly five 21st Century Skills; "Others" in technical skills needs its text.
+    Object.assign(errors, twentyFirstCenturySkillsErrors(form), technicalSkillsOtherErrors(form));
   }
 
   if (step === 4) {
-    if ((form.preferredOccupations || []).length < 1) need(errors, "preferredOccupations", "occupations");
+    // Rev 3 keeps up to three occupation/industry rows. A draft saved before that
+    // (preferredOccupations only) still counts, so it does not lock the person out.
+    const hasPreference = (Array.isArray(form.jobPreferences) ? form.jobPreferences : []).some((row) => !blank(row?.occupation));
+    const hasLegacyOccupation = (Array.isArray(form.preferredOccupations) ? form.preferredOccupations : []).length > 0;
+    if (!hasPreference && !hasLegacyOccupation) need(errors, "jobPreferences", "occupations");
     if (!form.availabilityStatus) need(errors, "availabilityStatus", "availability");
   }
 
   if (step === 5) {
     if (!form.educationalAttainment) need(errors, "educationalAttainment", "attainment");
+    if (typeof form.currentlyInSchool !== "boolean") need(errors, "currentlyInSchool", "currentlyInSchool");
     if (!form.workExperience) need(errors, "workExperience", "workExperience");
+    // Work history: FROM cannot be in the future, TO cannot be before FROM (TO empty = still working).
+    Object.assign(errors, workHistoryDateErrors(form.workHistory));
   }
 
-  // Step 6 (Training & Eligibility) is optional.
+  // Step 6 (Training & Eligibility) is optional, but an Eligibility rating that is filled in must be 0 to 100,
+  // and the Rev 3 detail fields must not be left half filled.
+  if (step === 6) Object.assign(errors, eligibilityRatingErrors(form.eligibilities), trainingRev3Errors(form), trainingDateErrors(form.vocationalTrainings));
 
   if (step === 7) {
     if (!form.civilStatus) need(errors, "civilStatus", "civilStatus");
@@ -99,11 +123,28 @@ export const getStepErrors = (step, state, opts = {}) => {
       }
     }
     // "not_applicable" (and "Prefer not to say") needs nothing more.
+
+    // Rev 3: both yes/no questions must be answered. How long (lookingDuration) is needed when the
+    // person is actively looking (a number 1 to 99 plus a unit); "when" is needed only when the
+    // person is not available immediately.
+    if (typeof form.activelyLookingForWork !== "boolean") need(errors, "activelyLookingForWork", "activelyLookingForWork");
+    if (typeof form.willingToWorkImmediately !== "boolean") {
+      need(errors, "willingToWorkImmediately", "willingToWorkImmediately");
+    } else if (form.willingToWorkImmediately === false && blank(form.availableWhen)) {
+      need(errors, "availableWhen", "availableWhen");
+    }
+    Object.assign(errors, lookingDurationErrors(form), disabilityOtherErrors(form));
   }
 
-  // Step 9 (Profile Photo) is optional.
+  // Steps 9 (Government ID) and 10 (Profile Photo) are optional.
   return errors;
 };
+
+// The Rev 3 certification ("I certify that the information is true...") must be
+// ticked to finish. The submit handler calls this; it is not part of isStepComplete,
+// so the optional photo step stays optional. Returns an error entry or null.
+export const getConsentError = (form) =>
+  form?.nsrpConsent === true ? null : makeError("wizardErrors.nsrpConsent");
 
 export const isStepComplete = (step, state, opts) =>
   Object.keys(getStepErrors(step, state, opts)).length === 0;

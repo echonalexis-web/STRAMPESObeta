@@ -1,0 +1,125 @@
+/* Multi-select dropdown (components/MultiSelectDropdown.jsx). The trigger copies the look of
+   the form it sits in: .msd--profile = Edit Profile inputs, .msd--onboarding = wizard inputs. */
+.msd { position: relative; width: 100%; }
+.msd__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.msd__trigger:disabled { cursor: not-allowed; opacity: 0.6; }
+.msd__summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msd__chevron { flex: 0 0 auto; font-size: 0.8rem; transition: transform 0.18s ease; }
+.msd.is-open .msd__chevron { transform: rotate(180deg); }
+
+.msd--profile .msd__trigger {
+  min-height: 44px;
+  border: 2px solid #e8ecf0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #1a2a3a;
+  background: #fff;
+}
+.msd--profile .msd__trigger:focus-visible,
+.msd--profile.is-open .msd__trigger {
+  outline: none;
+  border-color: #2e7d32;
+  box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.1);
+}
+.msd--onboarding .msd__trigger {
+  min-height: 44px;
+  margin-top: 0.4rem;
+  border: 1px solid var(--ob-neutral-300, #cbd5e1);
+  border-radius: var(--ob-radius-md, 12px);
+  padding: 12px 16px;
+  font-size: 15px;
+  color: var(--ob-neutral-900, #0f172a);
+  background: var(--ob-neutral-0, #fff);
+}
+.msd--onboarding .msd__trigger:hover { border-color: var(--ob-neutral-400, #94a3b8); }
+.msd--onboarding .msd__trigger:focus-visible,
+.msd--onboarding.is-open .msd__trigger {
+  outline: none;
+  border-color: var(--ob-brand-800, #004b23);
+  box-shadow: 0 0 0 2px rgba(0, 75, 35, 0.22);
+}
+.msd__trigger.is-empty .msd__summary { color: #94a3b8; }
+
+.msd__menu {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+}
+.msd__menu.is-up { top: auto; bottom: calc(100% + 4px); }
+.msd__option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  color: #0f172a;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.msd__option.is-active { background: #f1f5f9; }
+.msd__option.is-selected { font-weight: 600; }
+.msd__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border: 2px solid #94a3b8;
+  border-radius: 5px;
+  background: #fff;
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+.msd__option.is-selected .msd__check { background: #0d7a3d; border-color: #0d7a3d; }
+
+@media (prefers-reduced-motion: reduce) {
+  .msd__chevron,
+  .msd__trigger { transition: none; }
+}
+
+/* Post Job form: the trigger copies the form's own select/input look (post-job.css). */
+.msd--pj .msd__trigger {
+  min-height: 44px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--pj-border, #e5e7eb);
+  border-radius: var(--pj-radius-sm, 10px);
+  background: #fafafa;
+  color: var(--pj-text, #1f2937);
+  font-size: 14px;
+  font-family: inherit;
+}
+.msd--pj .msd__trigger:hover { border-color: #d1d5db; background: #f9fafb; }
+.msd--pj .msd__trigger:focus-visible,
+.msd--pj.is-open .msd__trigger {
+  outline: none;
+  border-color: var(--pj-border-focus, #0d7a3d);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(13, 122, 61, 0.08);
+}
+.pj-industry-tags { list-style: none; margin: 0.6rem 0 0; padding: 0; }

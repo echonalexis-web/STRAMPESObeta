@@ -20,12 +20,12 @@ const totalPagesFor = (total) => Math.max(Math.ceil(Math.max(total - 1, 0) / PAG
 
 const CATEGORIES = [
   { label: "All", value: "" },
+  { label: "Advisory", value: "advisory" },
+  { label: "Events", value: "event" },
   { label: "General", value: "general" },
   { label: "Hiring", value: "hiring" },
-  { label: "Training", value: "training" },
-  { label: "Events", value: "event" },
-  { label: "Advisory", value: "advisory" },
   { label: "SPES", value: "spes" },
+  { label: "Training", value: "training" },
 ];
 
 export default function NewsFeed() {

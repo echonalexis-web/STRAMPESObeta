@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { normalizeApplicationStatus, statusClass } from "../utils/helpers";
 import { tierForScore, legacyMatchClassForScore, DIMENSION_LABELS } from "../utils/qualifications";
-import { FaStar, FaCheck, FaTimes, FaClock, FaBan, FaEllipsisH, FaCalendarAlt } from "react-icons/fa";
+import { FaStar, FaCheck, FaTimes, FaClock, FaBan, FaEllipsisH, FaCalendarAlt, FaUserCheck } from "react-icons/fa";
+import { canEndEmployment, isEmploymentEnded } from "../constants/employmentEnd";
+import { canTransition, canonicalStatus, canScheduleInterview, interviewHasPassed, pickableStatuses, STATUS_LABELS } from "../constants/applicationTransitions";
 import { useTranslation } from "react-i18next";
 import ReportButton from "./ReportButton";
 import StateBlock from "./StateBlock";
@@ -10,6 +12,10 @@ const getStatusIcon = (status) => {
   switch (normalizeApplicationStatus(status)) {
     case "shortlisted":
       return <FaStar className="status-icon" />;
+    case "interview_scheduled":
+      return <FaCalendarAlt className="status-icon" />;
+    case "interviewed":
+      return <FaCheck className="status-icon" />;
     case "approved":
     case "hired":
       return <FaCheck className="status-icon" />;
@@ -57,7 +63,7 @@ const mustHavesInfo = (checklistMatch) => {
   };
 };
 
-function RowMenu({ onShortlist, onReject, onScheduleInterview, scheduleInterviewLabel = "Schedule interview", onMarkNoShow, onViewProfile, onMessage }) {
+function RowMenu({ onEndEmployment, onShortlist, onHire, onReject, onScheduleInterview, scheduleInterviewLabel = "Schedule interview", onMarkInterviewed, onMarkNoShow, onViewProfile, onMessage }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const ref = useRef(null);
@@ -104,9 +110,19 @@ function RowMenu({ onShortlist, onReject, onScheduleInterview, scheduleInterview
               Shortlist
             </button>
           )}
+          {onHire && (
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); onHire(); }}>
+              Hire
+            </button>
+          )}
           {onReject && (
             <button type="button" role="menuitem" className="danger" onClick={() => { setOpen(false); onReject(); }}>
               Reject
+            </button>
+          )}
+          {onEndEmployment && (
+            <button type="button" role="menuitem" className="danger" onClick={() => { setOpen(false); onEndEmployment(); }}>
+              End employment
             </button>
           )}
           {onScheduleInterview && (
@@ -114,12 +130,17 @@ function RowMenu({ onShortlist, onReject, onScheduleInterview, scheduleInterview
               {scheduleInterviewLabel}
             </button>
           )}
+          {onMarkInterviewed && (
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); onMarkInterviewed(); }}>
+              Mark as interviewed
+            </button>
+          )}
           {onMarkNoShow && (
             <button type="button" role="menuitem" className="danger" onClick={() => { setOpen(false); onMarkNoShow(); }}>
               Mark as no-show
             </button>
           )}
-          {(onShortlist || onReject || onScheduleInterview || onMarkNoShow) && (onViewProfile || onMessage) && <div className="rt-menu-sep" />}
+          {(onEndEmployment || onShortlist || onHire || onReject || onScheduleInterview || onMarkInterviewed || onMarkNoShow) && (onViewProfile || onMessage) && <div className="rt-menu-sep" />}
           {onViewProfile && (
             <button type="button" role="menuitem" onClick={() => { setOpen(false); onViewProfile(); }}>
               View full profile
@@ -149,9 +170,16 @@ export default function RankedApplicantsTable({
   onQuickStatusChange,
   onScheduleInterview,
   onMarkNoShow,
+  hireBlocked = false,
+  onEndEmployment,
   emptyStateMessage = "No applicants yet.",
 }) {
   const { t } = useTranslation();
+  // When every slot of the job is taken, Hire is not offered any more (the server refuses it too).
+  const canHire = (status) => !hireBlocked && canTransition(status, "hired");
+  const nextFor = (application) => pickableStatuses(application).filter((value) => !(hireBlocked && value === "hired"));
+  // The interview can be marked as held once its time has passed; the no-show reject is for the same moment.
+  const canMarkInterviewed = (application) => canonicalStatus(application.status) === "interview_scheduled" && interviewHasPassed(application);
 
   if (loading) {
     return <StateBlock kind="loading" title={t("employerDashboard.applicants.loadingRanked")} />;
@@ -197,9 +225,6 @@ export default function RankedApplicantsTable({
                   onClick={(e) => e.stopPropagation()}
                   aria-label={`Select ${applicant.name || "applicant"}`}
                 />
-                <span className="rt-avatar">
-                  {(applicant.name || "U").trim().charAt(0).toUpperCase()}
-                </span>
                 <div className="rt-identity-text">
                   <strong className="rt-name" title={applicant.name || "Unknown"}>
                     {applicant.name || "Unknown"}
@@ -243,24 +268,21 @@ export default function RankedApplicantsTable({
               )}
 
               <div className="rt-mobile-status" onClick={(e) => e.stopPropagation()}>
-                {onQuickStatusChange ? (
+                {onQuickStatusChange && nextFor(application).length > 0 ? (
                   <select
                     className={`rt-status-select status-pill ${statusClass(application.status)} ${application.interview?.scheduledAt ? "has-interview" : ""}`}
-                    value={normalized}
+                    value={canonicalStatus(application.status)}
                     onChange={(e) => onQuickStatusChange(application._id, e.target.value)}
                     aria-label={`Status for ${applicant.name || "applicant"}`}
                   >
-                    <option value="pending">Pending</option>
-                    <option value="under_review">Under Review</option>
-                    <option value="shortlisted">Shortlisted</option>
-                    <option value="approved">Approved</option>
-                    <option value="hired">Hired</option>
-                    <option value="rejected">Rejected</option>
+                    {[canonicalStatus(application.status), ...nextFor(application)].map((value) => (
+                      <option key={value} value={value}>{STATUS_LABELS[value] || value}</option>
+                    ))}
                   </select>
                 ) : (
                   <span className={`status-pill ${statusClass(application.status)}`}>
                     {getStatusIcon(application.status)}
-                    {normalized}
+                    {isEmploymentEnded(application) ? "employment ended" : normalized.replace(/_/g, " ")}
                   </span>
                 )}
                 {application.interview?.scheduledAt && (
@@ -277,43 +299,69 @@ export default function RankedApplicantsTable({
                 </button>
                 {onQuickStatusChange && (
                   <>
-                    <button
-                      type="button"
-                      className="rt-icon-btn shortlist"
-                      title="Shortlist"
-                      aria-label="Shortlist applicant"
-                      onClick={() => onQuickStatusChange(application._id, "shortlisted")}
-                    >
-                      <FaStar />
-                    </button>
-                    <button
-                      type="button"
-                      className="rt-icon-btn reject"
-                      title="Reject"
-                      aria-label="Reject applicant"
-                      onClick={() => onQuickStatusChange(application._id, "rejected")}
-                    >
-                      <FaTimes />
-                    </button>
+                    {canTransition(application.status, "shortlisted") && (
+                      <button
+                        type="button"
+                        className="rt-icon-btn shortlist"
+                        title="Shortlist"
+                        aria-label="Shortlist applicant"
+                        onClick={() => onQuickStatusChange(application._id, "shortlisted")}
+                      >
+                        <FaStar />
+                      </button>
+                    )}
+                    {onScheduleInterview && canonicalStatus(application.status) === "shortlisted" && (
+                      <button
+                        type="button"
+                        className="rt-icon-btn schedule"
+                        title="Schedule interview"
+                        aria-label="Schedule interview"
+                        onClick={() => onScheduleInterview(application)}
+                      >
+                        <FaCalendarAlt />
+                      </button>
+                    )}
+                    {canHire(application.status) && (
+                      <button
+                        type="button"
+                        className="rt-icon-btn hire"
+                        title="Hire"
+                        aria-label="Hire applicant"
+                        onClick={() => onQuickStatusChange(application._id, "hired")}
+                      >
+                        <FaUserCheck />
+                      </button>
+                    )}
+                    {canTransition(application.status, "rejected") && (
+                      <button
+                        type="button"
+                        className="rt-icon-btn reject"
+                        title="Reject"
+                        aria-label="Reject applicant"
+                        onClick={() => onQuickStatusChange(application._id, "rejected")}
+                      >
+                        <FaTimes />
+                      </button>
+                    )}
                   </>
                 )}
                 <RowMenu
-                  onShortlist={onQuickStatusChange ? () => onQuickStatusChange(application._id, "shortlisted") : null}
-                  onReject={onQuickStatusChange ? () => onQuickStatusChange(application._id, "rejected") : null}
+                  onEndEmployment={onEndEmployment && canEndEmployment(application) ? () => onEndEmployment(application) : null}
+                  onShortlist={onQuickStatusChange && canTransition(application.status, "shortlisted") ? () => onQuickStatusChange(application._id, "shortlisted") : null}
+                  onHire={onQuickStatusChange && canHire(application.status) ? () => onQuickStatusChange(application._id, "hired") : null}
+                  onReject={onQuickStatusChange && canTransition(application.status, "rejected") ? () => onQuickStatusChange(application._id, "rejected") : null}
                   onScheduleInterview={
-                    onScheduleInterview && !["rejected", "hired"].includes(normalized)
+                    onScheduleInterview && canScheduleInterview(application.status)
                       ? () => onScheduleInterview(application)
                       : null
                   }
                   scheduleInterviewLabel={application.interview?.scheduledAt ? "Reschedule interview" : "Schedule interview"}
                   onMarkNoShow={
-                    onMarkNoShow &&
-                    application.interview?.scheduledAt &&
-                    new Date(application.interview.scheduledAt) <= new Date() &&
-                    !["rejected", "hired"].includes(normalized)
+                    onMarkNoShow && canMarkInterviewed(application)
                       ? () => onMarkNoShow(application)
                       : null
                   }
+                  onMarkInterviewed={onQuickStatusChange && canMarkInterviewed(application) ? () => onQuickStatusChange(application._id, "interviewed") : null}
                   onViewProfile={onViewProfile ? () => onViewProfile(applicant._id) : null}
                   onMessage={onMessageApplicant ? () => onMessageApplicant(applicant._id) : null}
                 />
@@ -408,9 +456,6 @@ export default function RankedApplicantsTable({
 
                   <td className="rt-c-identity">
                     <div className="rt-identity">
-                      <span className="rt-avatar">
-                        {(applicant.name || "U").trim().charAt(0).toUpperCase()}
-                      </span>
                       <div className="rt-identity-text">
                         <strong className="rt-name" title={applicant.name || "Unknown"}>
                           {applicant.name || "Unknown"}
@@ -432,24 +477,21 @@ export default function RankedApplicantsTable({
 
                   <td className="rt-c-status" onClick={(e) => e.stopPropagation()}>
                     <span className={`rt-status-wrap ${statusClass(application.status)}`}>
-                      {onQuickStatusChange ? (
+                      {onQuickStatusChange && nextFor(application).length > 0 ? (
                         <select
                           className={`rt-status-select status-pill ${statusClass(application.status)} ${application.interview?.scheduledAt ? "has-interview" : ""}`}
-                          value={normalized}
+                          value={canonicalStatus(application.status)}
                           onChange={(e) => onQuickStatusChange(application._id, e.target.value)}
                           aria-label={`Status for ${applicant.name || "applicant"}`}
                         >
-                          <option value="pending">Pending</option>
-                          <option value="under_review">Under Review</option>
-                          <option value="shortlisted">Shortlisted</option>
-                          <option value="approved">Approved</option>
-                          <option value="hired">Hired</option>
-                          <option value="rejected">Rejected</option>
+                          {[canonicalStatus(application.status), ...nextFor(application)].map((value) => (
+                            <option key={value} value={value}>{STATUS_LABELS[value] || value}</option>
+                          ))}
                         </select>
                       ) : (
                         <span className={`status-pill ${statusClass(application.status)}`}>
                           {getStatusIcon(application.status)}
-                          {normalized}
+                          {isEmploymentEnded(application) ? "employment ended" : normalized.replace(/_/g, " ")}
                           {application.interview?.scheduledAt && (
                             <FaCalendarAlt
                               className="rt-interview-icon rt-interview-icon-inline"
@@ -478,43 +520,69 @@ export default function RankedApplicantsTable({
                       </button>
                       {onQuickStatusChange && (
                         <>
-                          <button
-                            type="button"
-                            className="rt-icon-btn shortlist"
-                            title="Shortlist"
-                            aria-label="Shortlist applicant"
-                            onClick={() => onQuickStatusChange(application._id, "shortlisted")}
-                          >
-                            <FaStar />
-                          </button>
-                          <button
-                            type="button"
-                            className="rt-icon-btn reject"
-                            title="Reject"
-                            aria-label="Reject applicant"
-                            onClick={() => onQuickStatusChange(application._id, "rejected")}
-                          >
-                            <FaTimes />
-                          </button>
+                          {canTransition(application.status, "shortlisted") && (
+                            <button
+                              type="button"
+                              className="rt-icon-btn shortlist"
+                              title="Shortlist"
+                              aria-label="Shortlist applicant"
+                              onClick={() => onQuickStatusChange(application._id, "shortlisted")}
+                            >
+                              <FaStar />
+                            </button>
+                          )}
+                          {onScheduleInterview && canonicalStatus(application.status) === "shortlisted" && (
+                            <button
+                              type="button"
+                              className="rt-icon-btn schedule"
+                              title="Schedule interview"
+                              aria-label="Schedule interview"
+                              onClick={() => onScheduleInterview(application)}
+                            >
+                              <FaCalendarAlt />
+                            </button>
+                          )}
+                          {canHire(application.status) && (
+                            <button
+                              type="button"
+                              className="rt-icon-btn hire"
+                              title="Hire"
+                              aria-label="Hire applicant"
+                              onClick={() => onQuickStatusChange(application._id, "hired")}
+                            >
+                              <FaUserCheck />
+                            </button>
+                          )}
+                          {canTransition(application.status, "rejected") && (
+                            <button
+                              type="button"
+                              className="rt-icon-btn reject"
+                              title="Reject"
+                              aria-label="Reject applicant"
+                              onClick={() => onQuickStatusChange(application._id, "rejected")}
+                            >
+                              <FaTimes />
+                            </button>
+                          )}
                         </>
                       )}
                       <RowMenu
-                        onShortlist={onQuickStatusChange ? () => onQuickStatusChange(application._id, "shortlisted") : null}
-                        onReject={onQuickStatusChange ? () => onQuickStatusChange(application._id, "rejected") : null}
+                  onEndEmployment={onEndEmployment && canEndEmployment(application) ? () => onEndEmployment(application) : null}
+                        onShortlist={onQuickStatusChange && canTransition(application.status, "shortlisted") ? () => onQuickStatusChange(application._id, "shortlisted") : null}
+                        onHire={onQuickStatusChange && canHire(application.status) ? () => onQuickStatusChange(application._id, "hired") : null}
+                        onReject={onQuickStatusChange && canTransition(application.status, "rejected") ? () => onQuickStatusChange(application._id, "rejected") : null}
                         onScheduleInterview={
-                          onScheduleInterview && !["rejected", "hired"].includes(normalized)
+                          onScheduleInterview && canScheduleInterview(application.status)
                             ? () => onScheduleInterview(application)
                             : null
                         }
                         scheduleInterviewLabel={application.interview?.scheduledAt ? "Reschedule interview" : "Schedule interview"}
                         onMarkNoShow={
-                          onMarkNoShow &&
-                          application.interview?.scheduledAt &&
-                          new Date(application.interview.scheduledAt) <= new Date() &&
-                          !["rejected", "hired"].includes(normalized)
+                          onMarkNoShow && canMarkInterviewed(application)
                             ? () => onMarkNoShow(application)
                             : null
                         }
+                        onMarkInterviewed={onQuickStatusChange && canMarkInterviewed(application) ? () => onQuickStatusChange(application._id, "interviewed") : null}
                         onViewProfile={onViewProfile ? () => onViewProfile(applicant._id) : null}
                         onMessage={onMessageApplicant ? () => onMessageApplicant(applicant._id) : null}
                       />

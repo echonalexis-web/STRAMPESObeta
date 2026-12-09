@@ -46,7 +46,7 @@ export const statusClass = (status) => {
   if (["pending"].includes(normalized)) return "gray";
   if (["under_review"].includes(normalized)) return "blue";
   if (["shortlisted"].includes(normalized)) return "amber";
-  if (["approved"].includes(normalized)) return "teal";
+  if (["approved", "interview_scheduled", "interviewed"].includes(normalized)) return "teal";
   if (["rejected", "closed"].includes(normalized)) return "red";
   if (["withdrawn"].includes(normalized)) return "purple";
   return "gray";

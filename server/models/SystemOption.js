@@ -11,7 +11,9 @@ const systemOptionSchema = new mongoose.Schema(
   {
     category: {
       type: String,
-      enum: ["industry", "jobType", "governmentIdType"],
+      // "skill" is suggestion-only: admin-added skills join the built-in skill suggestions;
+      // nothing validates a typed skill against it.
+      enum: ["industry", "jobType", "governmentIdType", "skill"],
       required: true,
     },
     value: { type: String, required: true, trim: true },

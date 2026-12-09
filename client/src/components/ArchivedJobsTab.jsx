@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import useMediaQuery from "../hooks/useMediaQuery";
 import { useTranslation } from "react-i18next";
 import { Archive, CalendarDays, Percent, UserCheck, Users } from "lucide-react";
 import { FaSearch } from "react-icons/fa";
@@ -17,6 +18,7 @@ const FILTER_LABEL_KEY = { all: "all", filled: "filled", closed_manually: "close
 export default function ArchivedJobsTab({ onViewApplicants }) {
   const { t } = useTranslation();
   const listRef = useRef(null);
+  const isPhone = useMediaQuery("(max-width: 767px)");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("recent");
   const [search, setSearch] = useState("");
@@ -102,23 +104,44 @@ export default function ArchivedJobsTab({ onViewApplicants }) {
       </div>
 
       <div className="ed-arch2__controls">
-        <div className="ed-arch2__chips" role="group" aria-label={t("employerDashboard.archived.filtersLabel")}>
-          {FILTER_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`ed-arch2__chip ${filter === id ? "is-active" : ""}`}
-              aria-pressed={filter === id}
-              onClick={() => {
-                setFilter(id);
+        {isPhone ? (
+          <label className="ed-arch2__filter">
+            <span className="ds-sr-only">{t("employerDashboard.archived.filtersLabel")}</span>
+            <select
+              value={filter}
+              aria-label={t("employerDashboard.archived.filtersLabel")}
+              onChange={(event) => {
+                setFilter(event.target.value);
                 setPage(1);
               }}
             >
-              {t(`employerDashboard.archived.filters.${FILTER_LABEL_KEY[id]}`)}
-              {counts ? <span className="ed-arch2__chip-count">{counts[id] ?? 0}</span> : null}
-            </button>
-          ))}
-        </div>
+              {FILTER_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {t(`employerDashboard.archived.filters.${FILTER_LABEL_KEY[id]}`)}
+                  {counts ? ` (${counts[id] ?? 0})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="ed-arch2__chips" role="group" aria-label={t("employerDashboard.archived.filtersLabel")}>
+            {FILTER_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`ed-arch2__chip ${filter === id ? "is-active" : ""}`}
+                aria-pressed={filter === id}
+                onClick={() => {
+                  setFilter(id);
+                  setPage(1);
+                }}
+              >
+                {t(`employerDashboard.archived.filters.${FILTER_LABEL_KEY[id]}`)}
+                {counts ? <span className="ed-arch2__chip-count">{counts[id] ?? 0}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
         <label className="ed-arch2__sort">
           <span>{t("employerDashboard.archived.sort.label")}</span>
           <select

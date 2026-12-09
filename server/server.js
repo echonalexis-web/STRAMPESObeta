@@ -629,6 +629,13 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
     }
 
     try {
+      app.use(`${basePath}/profile/government-id`, require("./routes/governmentIdRoutes"));
+      console.log(`✅ ${basePath}/profile/government-id mounted`);
+    } catch (e) {
+      logger.error(`Failed to mount ${basePath}/profile/government-id`, { error: e.message });
+    }
+
+    try {
       app.use(`${basePath}/profiles`, profileRoutes);
       console.log(`✅ ${basePath}/profiles mounted`);
     } catch (e) {

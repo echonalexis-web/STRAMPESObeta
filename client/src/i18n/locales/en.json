@@ -171,6 +171,7 @@
     "reportsAppeals": "Reports & Appeals",
     "employmentJobs": "Employment & Jobs",
     "employerVerification": "Employer Verification",
+    "idReview": "ID Review",
     "jobMonitoring": "Job Monitoring",
     "systemLogs": "System & Logs",
     "auditTrail": "Audit Trail",
@@ -234,6 +235,7 @@
         "adminDashboard": "Admin Dashboard",
         "reports": "Reports & Statistics",
         "employerVerification": "Employer Verification",
+        "idReview": "ID Review",
         "jobMonitoring": "Job Monitoring",
         "accountRecovery": "Account Recovery",
         "userManagement": "User Management",
@@ -890,7 +892,14 @@
       "mustHaves": "Only show jobs where I meet every must-have",
       "hiddenCount_one": "Hiding {{count}} job you don't fully qualify for",
       "hiddenCount_other": "Hiding {{count}} jobs you don't fully qualify for",
-      "showResults": "Show results"
+      "showResults": "Show results",
+      "sheet": {
+        "close": "Close filters",
+        "reset": "Reset",
+        "anyIndustry": "Any",
+        "selectedCount_one": "{{count}} selected",
+        "selectedCount_other": "{{count}} selected"
+      }
     },
     "industries": {
       "button": "Filter industries",
@@ -906,6 +915,30 @@
       "apply": "Apply"
     },
     "closeMatches": "Close matches — 1 requirement away",
+    "pager": { "prev": "Prev", "next": "Next", "showing": "Showing {{from}}–{{to}} of {{total}}" },
+    "tabs": {
+      "empty": {
+        "preferred": { "title": "No preferred jobs right now", "body": "Jobs in the industries you picked will show up here. Add or change industries in your profile." },
+        "close": { "title": "No close matches right now", "body": "Jobs where you miss just one must-have will show up here." },
+        "other": { "title": "No other jobs right now", "body": "Every open job is in one of the other tabs, or nothing matches your filters." }
+      }
+    },
+    "nav": {
+      "label": "Job sections",
+      "tabLabel_one": "{{label}}, {{count}} job",
+      "tabLabel_other": "{{label}}, {{count}} jobs",
+      "preferred": { "full": "Preferred for you", "short": "Preferred" },
+      "close": { "full": "Close matches", "short": "Close matches" },
+      "other": { "full": "All other jobs", "short": "All jobs" }
+    },
+    "sections": {
+      "preferred": { "title": "Preferred for you", "subtitle": "Jobs in the industries you chose." },
+      "close": { "title": "Close matches — 1 requirement away", "subtitle": "You meet all but one must-have." },
+      "other": { "title": "All other jobs", "subtitle": "Everything else open right now." },
+      "count_one": "{{count}} job",
+      "count_other": "{{count}} jobs",
+      "pagerLabel": "{{section}} pages"
+    },
     "pagerLabel": "Job results pages",
     "previous": "Previous",
     "next": "Next"
@@ -1042,7 +1075,36 @@
       "emptyTitle": "No applicants here",
       "emptyAll": "No one has applied to this job yet.",
       "emptyFiltered": "No {{status}} applicants for this job.",
-      "loadingRanked": "Loading ranked applicants…"
+      "loadingRanked": "Loading ranked applicants…",
+      "listLabel": "Your jobs, with applicant counts",
+      "searchPlaceholder": "Search jobs...",
+      "searchLabel": "Search jobs",
+      "clearSearch": "Clear search",
+      "sortLabel": "Sort jobs",
+      "sortAttention": "Needs review first",
+      "sortNewest": "Newest first",
+      "sortOldest": "Oldest first",
+      "sortMost": "Most applicants",
+      "noMatchTitle": "No jobs match your search",
+      "noMatchBody": "Try a different job title or location.",
+      "noPostingsTitle": "No job postings yet",
+      "noPostingsBody": "Post a vacancy to start receiving applicants.",
+      "postJob": "Post New Job",
+      "noApplicantsYet": "No applicants yet",
+      "statPending": "Pending",
+      "statShortlisted": "Shortlisted",
+      "statHired": "Hired",
+      "viewApplicants": "View applicants",
+      "openJob": "View applicants for {{title}}",
+      "backToJobs": "All jobs",
+      "backToJobsLabel": "Back to all jobs",
+      "prevJob": "Previous job",
+      "nextJob": "Next job",
+      "summary": "{{total}} total · {{shortlisted}} shortlisted · {{hired}} hired",
+      "notFoundTitle": "Job not found",
+      "notFoundBody": "This job posting doesn't exist, or it isn't one of yours.",
+      "loadingJobs": "Loading your jobs…",
+      "slotsFilledNote": "All slots for this job are filled, so it is closed and no more applicants can be hired."
     },
     "matchGuide": {
       "title": "Matching at a glance",
@@ -1137,6 +1199,15 @@
       "daysShort_one": "{{count}} day",
       "daysShort_other": "{{count}} days",
       "filledOf": "{{filled}} of {{vacancies}} filled",
+      "compact": {
+        "filled": "{{filled}}/{{vacancies}} filled",
+        "filledOf": "{{filled}} of {{vacancies}} filled",
+        "applicants_one": "{{count}} applicant",
+        "applicants_other": "{{count}} applicants",
+        "hired_one": "{{count}} hired",
+        "hired_other": "{{count}} hired",
+        "closeReport": "Close report"
+      },
       "funnel": {
         "applicants": "Applicants",
         "qualified": "Qualified",
@@ -1316,6 +1387,20 @@
       "errorTitle": "Couldn't load this profile",
       "notFound": "User profile not found",
       "notFoundDescription": "This account may have been removed, or the link is incorrect."
+    },
+    "peso": {
+      "title": "PESO assessment (for PESO use only)",
+      "eligibleQuestion": "Eligible for public employment services?",
+      "othersLabel": "Specify the other program",
+      "assessedBy": "Assessed by (printed name)",
+      "assessedOn": "Assessed on {{date}}",
+      "notAssessed": "Not assessed yet.",
+      "save": "Save assessment",
+      "saving": "Saving…",
+      "saved": "PESO assessment saved.",
+      "saveError": "Could not save the PESO assessment.",
+      "othersRequired": "Please specify the other program.",
+      "assessorRequired": "Enter the assessor's printed name."
     },
     "accounts": {
       "unlock": "Unlock sign-in",
@@ -1878,6 +1963,41 @@
     "applyNoticeBody": "You can browse job vacancies, but you cannot apply to them yet. You can apply to SPES, the Special Program for Employment of Students, which is open to ages 15 to 30.",
     "applyNoticeCta": "See SPES Postings"
   },
+  "forms": {
+    "date": {
+      "formatDay": "mm/dd/yyyy",
+      "formatMonth": "mm/yyyy",
+      "openCalendar": "Open calendar",
+      "invalid": "Enter a real date",
+      "incomplete": "Finish the date ({{format}})",
+      "tooLate": "Date is too late",
+      "tooEarly": "Date is too early",
+      "today": "Today",
+      "clear": "Clear",
+      "monthLabel": "Month",
+      "yearLabel": "Year",
+      "calendarTitle": "Choose a date",
+      "monthsTitle": "Choose a month",
+      "monthsGroup": "Months",
+      "legacyHintMonth": "Saved as {{text}}. Type the month and year to replace it.",
+      "legacyHint": "Saved as {{text}}. Type the full date to replace it."
+    },
+    "duration": {
+      "unitLabel": "Unit",
+      "days": "Days",
+      "months": "Months",
+      "years": "Years",
+      "required": "Enter a number from 1 to 99",
+      "invalid": "Use a whole number from 1 to 99",
+      "legacyHint": "Previously entered: {{text}}"
+    },
+    "chips": {
+      "none": "None chosen yet",
+      "remove": "Remove {{label}}",
+      "badgeOf": "{{count}} of {{max}}",
+      "badgeSelected": "{{count}} selected"
+    }
+  },
   "formErrors": {
     "required": "This field is required.",
     "requiredSelect": "Choose an option.",
@@ -1885,6 +2005,14 @@
     "tooShort": "Use at least {{min}} characters.",
     "tooLong": "Use {{max}} characters or fewer.",
     "wrongFormat": "That does not look right. Check the format and try again.",
+    "governmentId": {
+      "typeOther": "Specify the ID type.",
+      "number": "Enter the ID number.",
+      "pcn": "The PhilSys Card No. must be 16 digits.",
+      "front": "Upload the front of your ID.",
+      "consent": "Please agree to the data privacy notice."
+    },
+    "ratingRange": "Enter a rating between 0 and 100.",
     "outOfRange": "Enter a value from {{min}} to {{max}}.",
     "notAllowed": "That value is not allowed.",
     "alreadyTaken": "That is already taken. Try another.",
@@ -1907,6 +2035,10 @@
     "phone": "Enter your mobile number.",
     "dateOfBirth": "Enter your date of birth.",
     "dateOfBirthAge": "You must be at least {{min}} years old to use STRAM PESO.",
+    "dateOfBirthFuture": "Your date of birth can't be in the future.",
+    "workHistoryFromFuture": "The start month can't be in the future.",
+    "workHistoryToBeforeFrom": "The end month can't be before the start month.",
+    "trainingToBeforeFrom": "The end date can't be before the start date.",
     "gender": "Select your gender.",
     "address": "Enter your home address.",
     "industries": "Select at least one preferred industry.",
@@ -1924,6 +2056,18 @@
     "employmentType": "Select your employment type.",
     "unemploymentReason": "Select your reason for unemployment.",
     "laidoffCountry": "Enter the country where you were laid off.",
+    "twentyFirstCenturySkills": "Pick {{count}} skills.",
+    "lookingDuration": "Enter how long you have been looking (1 to 99).",
+    "technicalSkillsOther": "Specify your other technical skill.",
+    "currentlyInSchool": "Tell us if you are currently in school.",
+    "eligibilityName": "Enter the eligibility name for this license number or expiry date.",
+    "languageOthersLabel": "Specify the other language test.",
+    "dialectOther": "Specify the other dialect.",
+    "activelyLookingForWork": "Tell us if you are actively looking for work.",
+    "willingToWorkImmediately": "Tell us if you are willing to work immediately.",
+    "availableWhen": "Tell us when you will be available to work.",
+    "disabilityOther": "Specify your disability.",
+    "nsrpConsent": "Tick the certification box to finish.",
     "submitFailed": "Failed to complete onboarding. Please try again."
   },
   "phoneInput": {
@@ -1944,6 +2088,83 @@
       "countryUnknown": "Choose a country code from the list."
     }
   },
+  "nsrp": {
+    "yes": "Yes",
+    "no": "No",
+    "looking": {
+      "activeLegend": "Are you actively looking for work?",
+      "duration": "If yes, for how long?",
+      "immediateLegend": "Are you willing to work immediately?",
+      "availableWhen": "If no, when will you be available?",
+      "durationLabel": "How long have you been looking?"
+    },
+    "skills21": {
+      "legend": "21st Century Skills",
+      "hint": "Choose exactly {{count}} skills you are good at.",
+      "counterLabel": "{{count}} of {{max}} skills chosen",
+      "helper": "Choose {{count}} skills you are good at",
+      "maxHint": "You can pick {{count}} (deselect one to change)"
+    },
+    "technical": {
+      "legend": "Technical skills acquired without formal training",
+      "hint": "Tick all that apply.",
+      "otherLabel": "Others, please specify",
+      "helper": "Optional. Pick all that apply."
+    },
+    "language": {
+      "legend": "Language test certificates",
+      "hint": "Tick the language tests you have taken.",
+      "othersLabel": "Others, please specify",
+      "validityLabel": "Validity of the certification"
+    },
+    "dialects": {
+      "legend": "Dialects spoken",
+      "otherLabel": "Others, please specify"
+    },
+    "jobPrefs": {
+      "legend": "Preferred occupation and industry",
+      "hint": "Give up to three, starting with your first choice.",
+      "occupation": "Occupation {{n}}",
+      "industry": "Industry {{n}}",
+      "occupationPlaceholder": "Type or pick an occupation",
+      "industryPlaceholder": "Select an industry",
+      "title": "Preferred Occupations",
+      "pickHint": "Pick 1 to 3, starting with your first choice",
+      "requiredWord": "required",
+      "rank1": "1st",
+      "rank2": "2nd",
+      "rank3": "3rd",
+      "add": "Add another occupation",
+      "remove": "Remove occupation {{n}}",
+      "duplicate": "\"{{text}}\" is already in your list, so it was not added."
+    },
+    "consent": {
+      "title": "Certification and authorization",
+      "text": "This is to certify that all data/information that I have provided in this form are true to the best of my knowledge. This is also to authorize the DOLE to include my profile in the Skills Registry System, which is maintained in the PhilJobNet. It is understood that my name shall be made available to employers who have access to the Registry. I am also aware that DOLE is not obliged to seek employment on my behalf."
+    },
+    "onboarding": {
+      "inSchoolLegend": "Are you currently in school?",
+      "awardsHonors": "Awards / honors received",
+      "workHistoryHint": "Add your jobs, most recent first. Rev 3 asks for the last 10 years.",
+      "dateFrom": "From (mm/yyyy)",
+      "dateTo": "To (mm/yyyy, blank if still working)",
+      "olderThanTenYears": "This job ended more than 10 years ago. You can keep it, but the form only asks for the last 10 years.",
+      "inTrainingLegend": "Are you currently in training?",
+      "completedLegend": "Completed?",
+      "licenseNumber": "License number",
+      "expiryDate": "Expiry date",
+      "languageSectionTitle": "Language test certificates",
+      "disabilityOthers": "Others, specify",
+      "disabilityOtherLabel": "Please specify your disability",
+      "lookingSectionTitle": "Looking for work"
+    },
+    "profile": {
+      "permanentSameAsPresent": "Permanent address — check if same as Present Address",
+      "consentRecorded": "Consent recorded on {{date}}",
+      "consentAgain": "To record your consent again, tick the box below and save.",
+      "consentSection": "NSRP certification and authorization"
+    }
+  },
   "langTable": {
     "caption": "Language and dialect proficiency",
     "language": "Language",
@@ -1954,7 +2175,16 @@
     "read": "Read",
     "write": "Write",
     "speak": "Speak",
-    "understand": "Understand"
+    "understand": "Understand",
+    "actions": "Actions",
+    "addLabel": "Add language or dialect",
+    "choose": "Choose a language or dialect",
+    "otherOption": "Other (specify)",
+    "otherPlaceholder": "Language or dialect name",
+    "add": "Add",
+    "remove": "Remove {{language}}",
+    "noAbility": "Select at least one ability",
+    "duplicate": "{{language}} is already in the table"
   },
   "profileOptions": {
     "workExperienceNotApplicable": "Not applicable",
@@ -1987,6 +2217,9 @@
       "PHONE_WEAK": "That number does not look real. Check it and try again.",
       "PHONE_COUNTRY_UNKNOWN": "Choose a country code from the list.",
       "ENUM_INVALID": "That choice is not allowed.",
+      "OTHER_REQUIRED": "Please specify the other choice.",
+      "ASSESSOR_REQUIRED": "Enter the assessor's printed name.",
+      "TEXT_TOO_LONG": "That text is too long.",
       "GENERIC": "Something went wrong. Please try again.",
       "DOB_REQUIRED": "Enter your date of birth.",
       "DOB_INVALID": "Enter a valid date of birth.",
@@ -2697,6 +2930,8 @@
     "rowsPerPage": "Rows per page",
     "previous": "Previous",
     "next": "Next",
+    "previousShort": "Prev",
+    "nextShort": "Next",
     "page": "Page {{page}}",
     "showing": "Showing {{from}} to {{to}} of {{total}}",
     "showingWithLabel": "Showing {{from}} to {{to}} of {{total}} {{label}}",
@@ -2829,6 +3064,9 @@
     "rememberUsername": "Remember my username on this device",
     "clearRemembered": "Not you? Clear",
     "forgotUsername": "Forgot username?",
+    "invalidCredentials": "Incorrect username or password.",
+    "attemptsLeft_one": "Warning: {{count}} attempt left before your account is locked for 15 minutes.",
+    "attemptsLeft_other": "Warning: {{count}} attempts left before your account is locked for 15 minutes.",
     "lockedMinutes": "Too many failed attempts. Try again in {{minutes}} minutes.",
     "lockedGeneric": "Incorrect username or password, or the account is temporarily locked. Try again later, reset your password, or ask the PESO office."
   },

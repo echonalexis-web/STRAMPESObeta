@@ -54,6 +54,7 @@ import { hasAboutContent } from "../utils/profileAbout";
 import { employmentStatusLabel, unemploymentReasonLabel, isNotApplicableExperience } from "../utils/profileLabels";
 import { formatPhoneDisplay, phoneHref } from "../utils/phoneIntl";
 import usePagination from "../hooks/usePagination";
+import { formatGraduated } from "../utils/graduated";
 import "../styles/profile-redesign.css";
 
 const formatStructuredAddress = (addr) => {
@@ -119,9 +120,11 @@ const hasAnyJobPreference = (profile) =>
 
 const hasAnyLanguage = (profile) => {
   const proficiency = profile?.languageProficiency || {};
-  return ["English", "Filipino", "Others"].some(
+  // Added languages live in otherLanguages; a profile saved before that still has the single Others row.
+  const hasRows = Array.isArray(profile?.otherLanguages);
+  return ["English", "Filipino", ...(hasRows ? [] : ["Others"])].some(
     (lang) => proficiency[lang] && Object.values(proficiency[lang]).some(Boolean)
-  );
+  ) || (hasRows && profile.otherLanguages.some((row) => row && row.name));
 };
 
 const hasAnyCredential = (profile) =>
@@ -660,7 +663,9 @@ export default function ProfilePage({ isAdminView = false, isEmployerView = fals
         rows.push({ label: lang, data: proficiency[lang] });
       }
     });
-    if (proficiency.Others && Object.values(proficiency.Others).some(Boolean)) {
+    if (Array.isArray(profile?.otherLanguages)) {
+      profile.otherLanguages.filter((row) => row && row.name).forEach((row) => rows.push({ label: row.name, data: row }));
+    } else if (proficiency.Others && Object.values(proficiency.Others).some(Boolean)) {
       rows.push({ label: profile?.languageOthersLabel || "Other", data: proficiency.Others });
     }
     return rows;
@@ -1242,7 +1247,7 @@ export default function ProfilePage({ isAdminView = false, isEmployerView = fals
                   <div className="rd2-tl-item">
                     <span className="rd2-tl-dot" />
                     <div className="rd2-tl-body">
-                      {profile?.yearGraduated ? <span className="rd2-tl-kicker">Graduated {profile.yearGraduated}</span> : null}
+                      {profile?.yearGraduated ? <span className="rd2-tl-kicker">Graduated {formatGraduated(profile.yearGraduated)}</span> : null}
                       <strong>{profile?.course || "Course not specified"}</strong>
                       {schoolName ? <p>{schoolName}</p> : null}
                       {profile?.educationalAttainment ? <p className="rd2-tl-meta">Attainment: {profile.educationalAttainment}</p> : null}

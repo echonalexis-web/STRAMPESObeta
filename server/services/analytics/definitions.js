@@ -23,6 +23,8 @@ const normalizeApplicationStatus = (raw) => {
   if (HIRED_VALUES.includes(value)) return "hired";
   // "reviewed" is the old name for an application the employer has looked at.
   if (value === "reviewed" || value === "under_review") return "under_review";
+  // The interview stages are still a shortlisted candidate in the reports.
+  if (value === "interview_scheduled" || value === "interviewed") return "shortlisted";
   if (["shortlisted", "approved", "rejected", "withdrawn"].includes(value)) return value;
   return "other";
 };

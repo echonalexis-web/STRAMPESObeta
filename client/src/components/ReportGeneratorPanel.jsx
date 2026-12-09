@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { useTranslation } from "react-i18next";
 import { History } from "lucide-react";
 import { adminAPI } from "../services/api";
@@ -189,7 +190,7 @@ export default function ReportGeneratorPanel({ scope, prefill = null, onSetUp = 
                   }}
                 >
                   <option value="">{t("adminAnalytics.generator.choose")}</option>
-                  {catalog.datasets.map((item) => <option key={item.id} value={item.id}>{datasetName(item.id)}</option>)}
+                  {alphabetize(catalog.datasets, (item) => datasetName(item.id)).map((item) => <option key={item.id} value={item.id}>{datasetName(item.id)}</option>)}
                 </select>
                 {showDatasetError && <p id="rg-dataset-error" className="rg__error" role="alert">{t("adminAnalytics.generator.needDataset")}</p>}
               </div>
@@ -226,7 +227,7 @@ export default function ReportGeneratorPanel({ scope, prefill = null, onSetUp = 
               <div className="an-field rg__group">
                 <label htmlFor="rg-grouping">{t("analyticsDash.generator.grouping")}</label>
                 <select id="rg-grouping" value={builder.grouping} onChange={(event) => update({ grouping: event.target.value })}>
-                  {dataset.groupings.map((value) => <option key={value} value={value}>{t(`analyticsDash.generator.groupings.${value}`, { defaultValue: value })}</option>)}
+                  {alphabetize(dataset.groupings, (value) => t(`analyticsDash.generator.groupings.${value}`, { defaultValue: value })).map((value) => <option key={value} value={value}>{t(`analyticsDash.generator.groupings.${value}`, { defaultValue: value })}</option>)}
                 </select>
               </div>
             )}

@@ -1,0 +1,166 @@
+/* Floating section switcher on Browse Jobs for tablets and desktops (phones use bottomTabBar.css).
+   Fixed to the bottom of the CONTENT area:
+   it starts after the sidebar (full or icon-only) and keeps clear of the floating
+   language / help / chat buttons on the right. */
+.sjn {
+  position: fixed;
+  inset-inline: 0;
+  bottom: max(var(--ds-space-4, 16px), env(safe-area-inset-bottom, 0px));
+  z-index: var(--ds-z-sticky, 100);
+  display: flex;
+  justify-content: center;
+  padding-inline: var(--ds-space-3, 12px) 84px;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+@media (min-width: 901px) {
+  body.app-with-sidebar .sjn {
+    padding-inline-start: calc(var(--ds-sidebar-w, 264px) + var(--ds-space-3, 12px));
+    transition: opacity 200ms ease, padding-inline-start 0.18s ease;
+  }
+  body.app-with-sidebar.app-sidebar-compact .sjn {
+    padding-inline-start: calc(var(--ds-sidebar-w-compact, 76px) + var(--ds-space-3, 12px));
+  }
+}
+.sjn.is-dim { opacity: 0.55; }
+.sjn.is-dim:hover, .sjn.is-dim:focus-within { opacity: 1; }
+
+.sjn__pill {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 540px;
+  padding: 6px;
+  border: 1px solid var(--ds-border, #dfe8e3);
+  border-radius: var(--ds-radius-pill, 999px);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(4, 60, 42, 0.06), 0 8px 24px rgba(4, 60, 42, 0.12), 0 2px 8px rgba(4, 60, 42, 0.08);
+  animation: sjn-in var(--ds-motion-slow, 250ms) var(--ds-motion-ease-out, ease-out) both;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .sjn__pill {
+    background: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+    backdrop-filter: saturate(160%) blur(14px);
+  }
+}
+@keyframes sjn-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+.sjn__pill.has-pager { max-width: 680px; }
+.sjn__tabs {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--sjn-n, 3), minmax(0, 1fr));
+}
+
+/* One highlight that slides between the equal-width segments. */
+.sjn__indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / var(--sjn-n, 3));
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-green, #07553a);
+  box-shadow: 0 2px 8px rgba(4, 60, 42, 0.25);
+  transform: translateX(calc(var(--sjn-i, 0) * 100%));
+  transition: transform var(--ds-motion-slow, 250ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sjn__seg {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--ds-tap, 44px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: transparent;
+  color: var(--ds-muted, #5a6c65);
+  font: inherit;
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ds-motion-base, 200ms) ease, background-color var(--ds-motion-fast, 150ms) ease;
+}
+.sjn__seg:hover:not(.is-active) { background: rgba(7, 85, 58, 0.08); color: var(--ds-green, #07553a); }
+.sjn__seg:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+.sjn__seg.is-active { color: #fff; }
+.tab-icon { flex: none; }
+.sjn__seg .tab-icon--gold { color: var(--ds-gold, #e6b91e); }
+.sjn__label { overflow: hidden; text-overflow: clip; }
+/* A section with no jobs: dimmed, still selectable. */
+.sjn__seg.is-empty:not(.is-active) { opacity: 0.6; }
+.sjn__count {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: var(--ds-mint, #e9f4ed);
+  color: var(--ds-green, #07553a);
+  font-size: var(--ds-text-xs, 0.75rem);
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sjn__seg.is-active .sjn__count { background: rgba(255, 255, 255, 0.2); color: #fff; }
+
+/* Page controls of the active tab, inside the pill. */
+.sjn__pager {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--ds-border, #dfe8e3);
+}
+.sjn__page-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ds-tap, 44px);
+  height: var(--ds-tap, 44px);
+  border: 0;
+  border-radius: var(--ds-radius-pill, 999px);
+  background: transparent;
+  color: var(--ds-green, #07553a);
+  cursor: pointer;
+  transition: background-color var(--ds-motion-fast, 150ms) ease;
+}
+.sjn__page-btn:hover:not(:disabled) { background: rgba(7, 85, 58, 0.08); }
+.sjn__page-btn:focus-visible { outline: 3px solid var(--ds-focus, #0b704b); outline-offset: 2px; }
+.sjn__page-btn:disabled { color: var(--ds-ink-300, #a9b8b1); cursor: not-allowed; }
+.sjn__page-info {
+  min-width: 3.2em;
+  text-align: center;
+  color: var(--ds-muted, #5a6c65);
+  font-size: var(--ds-text-sm, 0.875rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The panel the tabs switch: a short fade and rise when its section changes. */
+.jb-tabpanel > .jb-section { animation: jb-panel-in 180ms var(--ds-motion-ease-out, ease-out) both; }
+@keyframes jb-panel-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sjn__pill { animation: none; }
+  .sjn__indicator, .sjn__seg { transition: none; }
+  .jb-tabpanel > .jb-section { animation: none; }
+}

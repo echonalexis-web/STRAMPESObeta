@@ -5,7 +5,7 @@
 jest.mock("../models/JobVacancy", () => ({ find: jest.fn(), findById: jest.fn(), updateOne: jest.fn() }));
 jest.mock("../models/JobApplication", () => ({
   find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), create: jest.fn(), countDocuments: jest.fn(),
-  aggregate: jest.fn(), startSession: jest.fn(),
+  aggregate: jest.fn(), startSession: jest.fn(), exists: jest.fn(),
 }));
 jest.mock("../models/JobseekerDocument", () => ({ findOne: jest.fn() }));
 jest.mock("../models/JobseekerProfile", () => ({ findOne: jest.fn() }));
@@ -21,7 +21,7 @@ jest.mock("../services/matchProfileService", () => ({
 jest.mock("../services/matchWeightsService", () => ({ resolveJobWeightsForScoring: jest.fn() }));
 jest.mock("../controllers/messageController", () => ({ ensureConversationBetweenUsers: jest.fn() }));
 jest.mock("../utils/ageAccess", () => ({ getAgeDenial: jest.fn(), sendAgeDenial: jest.fn() }));
-jest.mock("../utils/jobDisplay", () => ({ getHomepageJobsPayload: jest.fn(), getApplicationCountMap: jest.fn(), getHiredCountMap: jest.fn() }));
+jest.mock("../utils/jobDisplay", () => ({ getHomepageJobsPayload: jest.fn(), getApplicationCountMap: jest.fn(), getHiredCountMap: jest.fn(), getApprovedCountMap: jest.fn(), isFilledJob: (j) => Number(j?.slots || 0) > 0 && Number(j?.remainingSlots) === 0 }));
 jest.mock("../services/profileProjection", () => ({ scrubEmployerForJobPayload: jest.fn() }));
 jest.mock("../services/bannerTemplateService", () => ({ resolveCover: jest.fn() }));
 jest.mock("../services/notificationService", () => ({ createNotificationForUser: jest.fn() }));
@@ -45,7 +45,7 @@ const { buildSeekerForMatching } = require("../services/matchProfileService");
 const { resolveJobWeightsForScoring } = require("../services/matchWeightsService");
 const { ensureConversationBetweenUsers } = require("../controllers/messageController");
 const { getAgeDenial, sendAgeDenial } = require("../utils/ageAccess");
-const { getHomepageJobsPayload, getApplicationCountMap, getHiredCountMap } = require("../utils/jobDisplay");
+const { getHomepageJobsPayload, getApplicationCountMap, getHiredCountMap, getApprovedCountMap } = require("../utils/jobDisplay");
 const { scrubEmployerForJobPayload } = require("../services/profileProjection");
 const { resolveCover } = require("../services/bannerTemplateService");
 const { createNotificationForUser } = require("../services/notificationService");
@@ -70,6 +70,7 @@ beforeEach(() => {
   isJobVisibleToJobseekers.mockReturnValue(true);
   getApplicationCountMap.mockResolvedValue({});
   getHiredCountMap.mockResolvedValue({});
+  getApprovedCountMap.mockResolvedValue({});
   scrubEmployerForJobPayload.mockImplementation((e) => e);
   resolveCover.mockResolvedValue("cover");
   createNotificationForUser.mockResolvedValue();
@@ -197,11 +198,18 @@ describe("getJobs and getHomepageJobs", () => {
       expect(body[0]).toHaveProperty("remainingSlots");
     });
 
-    test("WB-JOB-12 remaining slots never go negative; missing counts default to 0; missing qualifications become []", async () => {
+    test("WB-JOB-12 missing counts default to 0; missing qualifications become []", async () => {
       wire([mkJob("a", undefined, { slots: 1, qualifications: undefined })]);
-      getHiredCountMap.mockResolvedValue({ a: 4 });
+      getHiredCountMap.mockResolvedValue({});
       const { body } = await call(c.getJobs, makeReq({ user: { id: U, role: "employer" } }));
-      expect(body[0]).toMatchObject({ remainingSlots: 0, applicationCount: 0, qualifications: [] });
+      expect(body[0]).toMatchObject({ remainingSlots: 1, applicationCount: 0, qualifications: [] });
+    });
+
+    test("WB-JOB-12b a job whose slots are all hired (even over-hired) is off the feed", async () => {
+      wire([mkJob("a", undefined, { slots: 1 }), mkJob("b", undefined, { slots: 2 })]);
+      getHiredCountMap.mockResolvedValue({ a: 4, b: 1 });
+      const { body } = await call(c.getJobs, makeReq({ user: { id: U, role: "employer" } }));
+      expect(body.map((j) => j._id)).toEqual(["b"]);
     });
 
     test("WB-JOB-13 the signed-in user is passed to the employer scrub", async () => {
@@ -303,11 +311,12 @@ describe("getJobById", () => {
     EmployerProfile.findOne.mockResolvedValue({ p: 1 });
     getApplicationCountMap.mockResolvedValue({ [J]: 4 });
     getHiredCountMap.mockResolvedValue({ [J]: 1 });
+    getApprovedCountMap.mockResolvedValue({ [J]: 2 });
     const { body } = await run(OTHER);
     expect(body.employer.profile).toEqual({ p: 1 });
     expect(body.employer.cover).toBe("cover");
     expect(resolveCover).toHaveBeenCalledWith("raw");
-    expect(body).toMatchObject({ applicationCount: 4, remainingSlots: 2 });
+    expect(body).toMatchObject({ applicationCount: 4, remainingSlots: 2, approvedCount: 2 });
     expect(semantic.computeChecklistMatch).not.toHaveBeenCalled();
   });
 
@@ -854,7 +863,7 @@ describe("getMyApplications", () => {
         { _id: "hired", count: 2 }, { _id: "accepted", count: 1 }, { _id: "rejected", count: 5 }, { _id: "withdrawn", count: 6 },
       ]);
       const { body } = await run({ page: "1" });
-      expect(body.counts).toEqual({ all: 26, pending: 6, under_review: 2, shortlisted: 3, approved: 1, accepted: 3, rejected: 5, withdrawn: 6 });
+      expect(body.counts).toEqual({ all: 26, pending: 6, under_review: 2, shortlisted: 3, interview: 0, approved: 1, accepted: 3, rejected: 5, withdrawn: 6 });
     });
 
     test("WB-JOB-70b KNOWN-ISSUE: a null-status bucket OVERWRITES the 'pending' bucket instead of adding to it, so pending is under-counted while 'all' is not", async () => {
@@ -1050,6 +1059,26 @@ describe("deleteMyApplication (withdraw)", () => {
     expect(a.statusUpdatedAt).toBeInstanceOf(Date);
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: "job.application.deleted" }));
     expect(body).toEqual({ message: "Application withdrawn successfully", id: "app1" });
+  });
+
+  test("WB-JOB-88b a withdrawal reason is stored; a bad one is 400 and nothing is saved", async () => {
+    const a = mkApp();
+    JobApplication.findById.mockReturnValue(query(a));
+    const ok = await call(c.deleteMyApplication, userReq({ params: { id: "app1" }, body: { withdrawalReason: "Applied by mistake" } }));
+    expect(ok.status).toBe(200);
+    expect(a.withdrawalReason).toBe("Applied by mistake");
+
+    const b = mkApp();
+    JobApplication.findById.mockReturnValue(query(b));
+    const bad = await call(c.deleteMyApplication, userReq({ params: { id: "app1" }, body: { withdrawalReason: "nope" } }));
+    expect(bad.status).toBe(400);
+    expect(b.save).not.toHaveBeenCalled();
+
+    const d = mkApp();
+    JobApplication.findById.mockReturnValue(query(d));
+    const other = await call(c.deleteMyApplication, userReq({ params: { id: "app1" }, body: { withdrawalReason: "Other", withdrawalReasonOther: "Moved abroad" } }));
+    expect(other.status).toBe(200);
+    expect(d.withdrawalReasonOther).toBe("Moved abroad");
   });
 
   test("WB-JOB-89 save failure is a generic 500", async () => {

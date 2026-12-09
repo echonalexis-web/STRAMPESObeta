@@ -401,10 +401,13 @@ body:has(.pj-page) .dtb-root {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Job type carries six chips and needs the room; open slots is a compact
-     stepper, so an even split just forces the chips onto a second line. */
+  /* Job type, open slots and work nature share one row; slots is a compact stepper. */
   .pj-basics-grid--type {
-    grid-template-columns: minmax(0, 1fr) 200px;
+    grid-template-columns: minmax(0, 1fr) 190px minmax(0, 1fr);
+  }
+  .pj-basics-grid--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 
@@ -726,7 +729,7 @@ body:has(.pj-page) .dtb-root {
   scroll-margin-top: 150px;
   background: var(--pj-card);
   border-radius: var(--pj-radius);
-  padding: 32px;
+  padding: 24px 28px;
   box-shadow: var(--pj-shadow);
   border: 1px solid var(--pj-border);
   transition: var(--pj-transition);
@@ -738,11 +741,11 @@ body:has(.pj-page) .dtb-root {
 
 .pj-section-header {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 28px;
-  padding-bottom: 20px;
-  border-bottom: 2px solid var(--pj-border);
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pj-border);
 }
 
 .pj-section-header > div:last-child {
@@ -766,7 +769,7 @@ body:has(.pj-page) .dtb-root {
   font-size: 20px;
   font-weight: 700;
   color: var(--pj-text);
-  margin: 0 0 4px;
+  margin: 0;
 }
 
 .pj-section-header p {
@@ -1544,7 +1547,10 @@ body:has(.pj-page) .dtb-root {
    Appended block; everything scoped to .pj-page. Base = <=360px. */
 .pj-page {
   min-height: 100dvh;
-  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  /* No bottom padding: the sticky action bar is the last thing on the page and
+     already carries the safe-area inset, so any padding here is an empty band
+     under it once the page is scrolled to the end. */
+  padding-bottom: 0;
 }
 /* body is the scroll container on this app shell: keep a focused field
    clear of the sticky top bars and the sticky submit bar. */
@@ -1943,3 +1949,13 @@ body:has(.pj-page) {
   box-shadow: var(--ds-elev-1);
 }
 .pj-page .pj-sticky-actions-note { color: var(--ds-ink-700); font-size: var(--ds-text-sm); }
+
+/* ─── Compact form: inline selects instead of chip rows ─── */
+.pj-quickfill-row { margin-top: 8px; }
+.pj-quickfill-label { font-size: 13px; font-weight: 600; color: var(--pj-text-secondary); }
+.pj-field .pj-quickfill-select { display: inline-block; width: auto; min-width: 190px; }
+.pj-quickfill-select select { padding: 8px 36px 8px 12px; font-size: 13px; }
+.pj-salary-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pj-salary-line .pj-salary-range-row { flex: 1 1 320px; }
+.pj-deadline-pick { flex: 1 1 150px; min-width: 150px; }
+.pj-field .pj-deadline-pick select { padding-block: 10px; }

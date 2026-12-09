@@ -32,7 +32,8 @@ const SEEKER_USER_FIELDS =
 // left out here because a single-profile `findOne({ userId })` lookup never
 // needs it echoed back.
 const SEEKER_PROFILE_FIELDS =
-  "skills expectedSalaryMin expectedSalaryMax preferredIndustries " +
+  "skills skillIds twentyFirstCenturySkills technicalSkillsInformal technicalSkillsOther " +
+  "expectedSalaryMin expectedSalaryMax preferredIndustries " +
   "preferredOccupations course yearGraduated workHistory " +
   "vocationalTrainings eligibilities professionalLicenses languageProficiency " +
   "presentAddress preferredWorkLocationLocal preferredJobTypes preferredWorkNature";
@@ -57,6 +58,11 @@ function buildSeekerForMatching(user = {}, profile = {}) {
     },
     profile: {
       skills: Array.isArray(p.skills) ? p.skills : [],
+      // Matching compares skills by catalog id (utils/skillRefs.js): these carry the rest of what the seeker picked.
+      skillIds: Array.isArray(p.skillIds) ? p.skillIds : [],
+      twentyFirstCenturySkills: Array.isArray(p.twentyFirstCenturySkills) ? p.twentyFirstCenturySkills : [],
+      technicalSkillsInformal: Array.isArray(p.technicalSkillsInformal) ? p.technicalSkillsInformal : [],
+      technicalSkillsOther: p.technicalSkillsOther || null,
       expectedSalaryMin: Number.isFinite(p.expectedSalaryMin) ? p.expectedSalaryMin : null,
       expectedSalaryMax: Number.isFinite(p.expectedSalaryMax) ? p.expectedSalaryMax : null,
       preferredIndustries: Array.isArray(p.preferredIndustries) ? p.preferredIndustries : [],

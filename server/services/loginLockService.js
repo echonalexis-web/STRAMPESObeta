@@ -10,6 +10,7 @@
 // While locked, authController.login answers 429 with the minutes left and
 // never checks the password.
 
+const crypto = require("crypto");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
@@ -22,6 +23,9 @@ const isLockable = (user) => Boolean(user);
 const LOCK_THRESHOLD = 5;
 const BASE_LOCK_MINUTES = 15;
 const MAX_LOCK_MINUTES = 60;
+
+// The warning starts when this many attempts (or fewer) are left: after the 3rd wrong password.
+const WARN_WHEN_REMAINING = 2;
 
 const lockMinutes = (level) => Math.min(BASE_LOCK_MINUTES * 2 ** Math.max(level - 1, 0), MAX_LOCK_MINUTES);
 
@@ -59,7 +63,7 @@ const recordFailure = async (user, { req = null, now = new Date() } = {}) => {
       severity: "info",
       metadata: { failures },
     }).catch(() => {});
-    if (failures < LOCK_THRESHOLD) return { locked: false };
+    if (failures < LOCK_THRESHOLD) return { locked: false, failures };
 
     const level = (doc.loginLock.level || 0) + 1;
     const lockedUntil = new Date(now.getTime() + lockMinutes(level) * 60 * 1000);
@@ -110,6 +114,44 @@ const recordFailureDummy = async () => {
   }
 };
 
+// Attempts left before the lock, or undefined while it is too early to warn (or when the count is unknown).
+// The same rule answers for real and unknown identifiers, so the warning never says which accounts exist.
+const attemptsRemaining = (failures) => {
+  if (!Number.isFinite(failures)) return undefined;
+  const left = LOCK_THRESHOLD - failures;
+  return left > 0 && left <= WARN_WHEN_REMAINING ? left : undefined;
+};
+
+// Unknown identifiers (and accounts that answer like a wrong password) get the same count-and-lock behaviour in
+// memory, keyed by a hash of what was typed, so "2 attempts left" and the lock look identical whether or not
+// the account exists. Per instance and short-lived: it only has to look the same, the IP limiter still applies.
+const GHOST_TTL_MS = BASE_LOCK_MINUTES * 60 * 1000;
+const GHOST_MAX = 5000;
+const ghosts = new Map();
+const ghostKey = (identifier) => crypto.createHash("sha256").update(String(identifier || "").trim().toLowerCase()).digest("hex").slice(0, 32);
+const ghostLockedMinutes = (identifier, now = Date.now()) => {
+  const entry = ghosts.get(ghostKey(identifier));
+  if (!entry || !entry.lockedUntil || entry.lockedUntil <= now) return 0;
+  return Math.max(1, Math.ceil((entry.lockedUntil - now) / 60000));
+};
+const recordGhostFailure = (identifier, now = Date.now()) => {
+  const key = ghostKey(identifier);
+  let entry = ghosts.get(key);
+  if (!entry || now - entry.last > GHOST_TTL_MS) entry = { failures: 0, lockedUntil: 0, last: now };
+  entry.failures += 1;
+  entry.last = now;
+  let locked = false;
+  if (entry.failures >= LOCK_THRESHOLD) {
+    entry.failures = 0;
+    entry.lockedUntil = now + BASE_LOCK_MINUTES * 60 * 1000;
+    locked = true;
+  }
+  ghosts.delete(key);
+  ghosts.set(key, entry);
+  if (ghosts.size > GHOST_MAX) ghosts.delete(ghosts.keys().next().value);
+  return { failures: entry.failures, locked, minutes: locked ? BASE_LOCK_MINUTES : 0 };
+};
+
 // A proven password (or a completed reset) clears the lock and the escalation.
 const clearLock = async (userId) => {
   try {
@@ -158,4 +200,8 @@ module.exports = {
   recordFailure,
   recordFailureDummy,
   clearLock,
+  WARN_WHEN_REMAINING,
+  attemptsRemaining,
+  ghostLockedMinutes,
+  recordGhostFailure,
 };

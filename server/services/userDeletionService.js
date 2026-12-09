@@ -53,7 +53,7 @@ const DELETE_REASONS = [
 ];
 const NOTE_MAX = 500;
 
-const IN_PROGRESS_APPLICATION_STATUSES = ["pending", "under_review", "shortlisted", "approved", "Applied", "Reviewed", "reviewed"];
+const IN_PROGRESS_APPLICATION_STATUSES = ["pending", "under_review", "shortlisted", "interview_scheduled", "interviewed", "approved", "Applied", "Reviewed", "reviewed"];
 
 const getGraceDays = async () => {
   try {

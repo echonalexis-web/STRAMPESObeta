@@ -1,0 +1,50 @@
+/* Government ID status pill and the admin review control. */
+.gidstatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+.gidstatus__pill {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #334155;
+}
+.gidstatus__pill--verified { background: #e8f5e9; color: #095e2e; }
+.gidstatus__pill--pending_review { background: #fffbeb; color: #92400e; }
+.gidstatus__pill--rejected { background: #fef2f2; color: #b91c1c; }
+.gidstatus__date { font-size: 0.85rem; color: #64748b; }
+.gidstatus__note { flex-basis: 100%; margin: 0; font-size: 0.875rem; color: #b91c1c; }
+.gidstatus__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 22rem;
+  margin-top: 0.75rem;
+}
+.gidstatus__form input {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  background: #fff;
+}
+.gidstatus__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.gidstatus__actions button {
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #0d7a3d;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gidstatus__actions .gidstatus__btn--danger { background: #b91c1c; }
+.gidstatus__actions .gidstatus__btn--ghost { background: #fff; color: #334155; border-color: #cbd5e1; }
+.gidstatus__actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.gidstatus__error { margin: 0; font-size: 0.85rem; color: #b91c1c; }

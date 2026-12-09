@@ -17,7 +17,7 @@ import "../../styles/admin.css";
 import "../../styles/admin-overview.css";
 
 const PRESETS = ["7d", "30d", "90d", "12m", "custom"];
-const MUNICIPALITIES = ["Boac (Capital)", "Santa Cruz", "Gasan", "Mogpog", "Torrijos", "Buenavista", "Other / Outside Province"];
+const MUNICIPALITIES = ["Boac (Capital)", "Buenavista", "Gasan", "Mogpog", "Santa Cruz", "Torrijos", "Other / Outside Province"];
 const METRICS = ["applications", "hires", "vacancies"];
 // Application statuses from dark to light so they differ by lightness, not hue alone; every segment is
 // outlined and every row of the legend has its number.

@@ -82,6 +82,10 @@ describe("reactivationFields", () => {
   test("a re-submitted application starts over: pending, no response date, no hire date", () => {
     expect(reactivationFields()).toEqual({
       status: "pending",
+      rejectionReason: "",
+      rejectionReasonOther: "",
+      withdrawalReason: "",
+      withdrawalReasonOther: "",
       statusUpdatedAt: null,
       hiredAt: null,
       hiredAtApproximate: false,

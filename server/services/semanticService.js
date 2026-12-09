@@ -4,6 +4,8 @@ const TfIdf = require('natural/lib/natural/tfidf/tfidf');
 const PorterStemmer = require('natural/lib/natural/stemmers/porter_stemmer');
 const JaroWinklerDistance = require('natural/lib/natural/distance/jaro-winkler_distance');
 const { memoizeString } = require('../utils/memoizeString');
+const { seekerSkillLabels, qualificationRef, credentialKeys } = require('../utils/skillRefs');
+const { resolveAll } = require('../utils/skillCatalog');
 const { getAgeFromDate } = require('../utils/age');
 const { parseLocationValue, normalizeLocationKey } = require('../utils/locationParser');
 
@@ -197,11 +199,30 @@ function memoizeByApplicant(fn) {
 const getApplicantSkills = memoizeByApplicant(function getApplicantSkills(applicant) {
   const profile = applicant?.profile || {};
   const user = applicant?.user || {};
-  return dedupeNormalized([
-    ...(Array.isArray(profile.skills) ? profile.skills : []),
-    ...(Array.isArray(user.skills) ? user.skills : []),
-  ]);
+  // Skills, skillIds and the NSRP skill picks, as catalog labels (see utils/skillRefs.js).
+  return dedupeNormalized(seekerSkillLabels(profile, user));
 });
+
+// Catalog ids of a list of skill labels (custom entries by normalized key). A qualification is met by an
+// applicant holding the same id; the older fuzzy text match stays as a fallback so no earlier match is lost.
+const skillKeySet = (labels) => new Set(resolveAll(labels, { categories: ['personal'] }).map((hit) => hit.id));
+
+function skillMatchScore(q, applicantSkills, keys) {
+  const ref = qualificationRef(q);
+  if (ref && keys.has(ref.id)) return 1;
+  return bestMatchAgainstList(q.value, applicantSkills);
+}
+
+function credentialMatchScore(q, held, heldKeys) {
+  const ref = qualificationRef(q);
+  if (ref && heldKeys.has(ref.id)) return 1;
+  return bestMatchAgainstList(q.value, held);
+}
+
+// The label shown for a qualification ("Missing: Customer Service"): the catalog label when it has one.
+function qualificationLabel(q) {
+  return qualificationRef(q)?.label || q.value;
+}
 
 const getApplicantTitles = memoizeByApplicant(function getApplicantTitles(applicant) {
   const profile = applicant?.profile || {};
@@ -233,31 +254,45 @@ const getApplicantCredentials = memoizeByApplicant(function getApplicantCredenti
 // ============================================================
 // Education (ordinal)
 // ============================================================
+// Order: No formal education < Elementary Level < Elementary Graduate < High School
+// Level < High School Graduate < Senior High School Graduate < Vocational / TESDA <
+// College Undergraduate (= College Level) < College Graduate < Master's Degree
+// (= Post Graduate) < Doctorate. The eight legacy values keep their original relative
+// order; the Rev 3 levels slot in around them. 0 means unknown, so the lowest real
+// level ("No formal education") starts at 1.
 const EDUCATION_RANK = {
-  'elementary graduate': 1,
-  'high school graduate': 2,
-  'senior high school graduate': 3,
-  'vocational tesda': 4,
-  vocational: 4,
-  'college undergraduate': 5,
-  'college graduate': 6,
-  "master s degree": 7,
-  master: 7,
-  doctorate: 8,
+  'no formal education': 1,
+  'elementary level': 2,
+  'elementary graduate': 3,
+  'high school level': 4,
+  'high school graduate': 5,
+  'senior high school graduate': 6,
+  'vocational tesda': 7,
+  vocational: 7,
+  'college level': 8,
+  'college undergraduate': 8,
+  'college graduate': 9,
+  'post graduate': 10,
+  "master s degree": 10,
+  master: 10,
+  doctorate: 11,
 };
 
 function educationTextToRank(text) {
   const n = normalizeText(text);
   if (!n) return 0;
   if (EDUCATION_RANK[n]) return EDUCATION_RANK[n];
-  if (/\b(phd|doctora|doctorate)\b/.test(n)) return 8;
-  if (/master|\bmba\b|graduate studies/.test(n)) return 7;
-  if (/\b(bachelor|baccalaureate|degree|licensed|bs|ba|ab)\b/.test(n)) return 6;
-  if (/college level|college undergrad|undergraduate|some college/.test(n)) return 5;
-  if (/\b(vocational|tesda|tech voc|technical vocational)\b|nc [iv]+/.test(n)) return 4;
-  if (/senior high|\bshs\b|grade 1[12]|k ?12/.test(n)) return 3;
-  if (/high school|\bhs\b|secondary/.test(n)) return 2;
-  if (/elementary|primary/.test(n)) return 1;
+  if (/\b(phd|doctora|doctorate)\b/.test(n)) return 11;
+  if (/master|\bmba\b|graduate studies|post ?graduate/.test(n)) return 10;
+  if (/\b(bachelor|baccalaureate|degree|licensed|bs|ba|ab)\b/.test(n)) return 9;
+  if (/college level|college undergrad|undergraduate|some college/.test(n)) return 8;
+  if (/\b(vocational|tesda|tech voc|technical vocational)\b|nc [iv]+/.test(n)) return 7;
+  if (/senior high|\bshs\b|grade 1[12]|k ?12/.test(n)) return 6;
+  if (/(high school|\bhs\b|secondary) level|some high school/.test(n)) return 4;
+  if (/high school|\bhs\b|secondary/.test(n)) return 5;
+  if (/elementary level|some elementary/.test(n)) return 2;
+  if (/elementary|primary/.test(n)) return 3;
+  if (/no formal (education|schooling)|no schooling/.test(n)) return 1;
   return 0;
 }
 
@@ -269,7 +304,7 @@ const getApplicantEducationRank = memoizeByApplicant(function getApplicantEducat
     educationTextToRank(profile.educationalAttainment),
   ].filter((r) => r > 0);
   // A named course with a graduation year implies a completed college degree.
-  if (profile.course && profile.yearGraduated) ranks.push(6);
+  if (profile.course && profile.yearGraduated) ranks.push(9);
   return ranks.length ? Math.max(...ranks) : 0;
 });
 
@@ -412,8 +447,9 @@ function skillCoverageScore(job, applicantSkills) {
   const preferred = all.filter((q) => q.optional === true);
   if (!applicantSkills.length) return 0;
 
+  const keys = skillKeySet(applicantSkills);
   const sumMatches = (list) =>
-    list.reduce((sum, q) => sum + bestMatchAgainstList(q.value, applicantSkills), 0);
+    list.reduce((sum, q) => sum + skillMatchScore(q, applicantSkills, keys), 0);
 
   // Required skills carry full weight; "nice to have" skills carry 0.4.
   const totalWeight = required.length + preferred.length * 0.4;
@@ -433,8 +469,9 @@ function credentialScore(job, applicant) {
   if (!required.length) return null;
   const held = getApplicantCredentials(applicant);
   if (!held.length) return 0;
+  const heldKeys = credentialKeys(held);
   const matched = required.reduce(
-    (sum, q) => sum + bestMatchAgainstList(q.value, held),
+    (sum, q) => sum + credentialMatchScore(q, held, heldKeys),
     0
   );
   return clamp01(matched / required.length);
@@ -825,6 +862,8 @@ function computeChecklistMatch(job, applicant) {
 
   const applicantSkills = getApplicantSkills(applicant);
   const applicantCredentials = getApplicantCredentials(applicant);
+  const applicantSkillKeys = skillKeySet(applicantSkills);
+  const applicantCredentialKeys = credentialKeys(applicantCredentials);
   const applicantEducationRank = getApplicantEducationRank(applicant);
   const applicantExperienceYears = getApplicantExperienceYears(applicant);
 
@@ -851,9 +890,9 @@ function computeChecklistMatch(job, applicant) {
 
     let met = false;
     if (type === 'skill') {
-      met = bestMatchAgainstList(q.value, applicantSkills) >= CHECKLIST_MATCH_THRESHOLD;
+      met = skillMatchScore(q, applicantSkills, applicantSkillKeys) >= CHECKLIST_MATCH_THRESHOLD;
     } else if (type === 'certification' || type === 'license') {
-      met = bestMatchAgainstList(q.value, applicantCredentials) >= CHECKLIST_MATCH_THRESHOLD;
+      met = credentialMatchScore(q, applicantCredentials, applicantCredentialKeys) >= CHECKLIST_MATCH_THRESHOLD;
     } else if (type === 'education') {
       const requiredRank = educationTextToRank(q.value);
       met = requiredRank === 0 ? true : applicantEducationRank >= requiredRank;
@@ -864,13 +903,15 @@ function computeChecklistMatch(job, applicant) {
       met = bestMatchAgainstList(q.value, applicantSkills) >= CHECKLIST_MATCH_THRESHOLD;
     }
 
-    items.push({ type, value: q.value, optional: !isRequired, met });
+    const label = qualificationLabel(q);
+    const skillId = qualificationRef(q)?.id;
+    items.push({ type, value: label, ...(skillId ? { skillId } : {}), optional: !isRequired, met });
 
     if (met) {
       gotPoints += points;
       if (isRequired) metMustHaves += 1;
     } else if (isRequired) {
-      missingRequired.push({ type, value: q.value });
+      missingRequired.push({ type, value: label, ...(skillId ? { skillId } : {}) });
     }
   });
 

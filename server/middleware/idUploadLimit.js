@@ -3,10 +3,14 @@ const { reserveOcrSlot } = require("../services/idOcrService");
 const { sendError } = require("../utils/sendError");
 const { validateFile } = require("./upload");
 
+// Profile uploads (validIdFile / supportingDocument) and the Government ID step (front / back).
+const ID_FIELDS = ["validIdFile", "supportingDocument", "front", "back"];
+const hasIdUpload = (req) => ID_FIELDS.some((field) => req.files?.[field]?.length);
+
 // Shared by both upload aliases, before storage persistence. An atomic account
 // window makes the five/hour allowance apply across processes and IP addresses.
 const limit = async (req, res, next) => {
-  if (!req.files?.validIdFile?.length && !req.files?.supportingDocument?.length) return next();
+  if (!hasIdUpload(req)) return next();
   const now = new Date();
   const cutoff = new Date(now.getTime() - 60 * 60 * 1000);
   try {
@@ -20,6 +24,6 @@ const limit = async (req, res, next) => {
 };
 
 module.exports = (req, res, next) => {
-  if (!req.files?.validIdFile?.length && !req.files?.supportingDocument?.length) return next();
+  if (!hasIdUpload(req)) return next();
   return validateFile(req, res, () => reserveOcrSlot(req, res, () => limit(req, res, next)));
 };

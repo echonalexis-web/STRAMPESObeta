@@ -442,8 +442,11 @@ export const jobAPI = {
   applyToJob: (id, data) => api.post(`/jobs/${id}/apply`, data, getAuthFormHeader()),
   getApplicationsForJob: (id) => api.get(`/jobs/${id}/applications`, getAuthHeader()),
   getMyApplications: (params = {}, config = {}) => api.get('/jobs/applications/me', { ...getAuthHeader(), params, ...config }),
+  // The applicant says their employment on a hired application has ended: { reason, endedAt?, note? }.
+  endMyEmployment: (id, data) => api.put(`/jobs/applications/${id}/end-employment`, data, getAuthHeader()),
   updateApplication: (id, data) => api.put(`/jobs/applications/${id}`, data, getAuthFormHeader()),
-  deleteApplication: (id) => api.delete(`/jobs/applications/${id}`, getAuthHeader()),
+  // `data` carries the optional withdrawal reason ({ withdrawalReason, withdrawalReasonOther }).
+  deleteApplication: (id, data) => api.delete(`/jobs/applications/${id}`, { ...getAuthHeader(), ...(data ? { data } : {}) }),
   // Per-vacancy job-matching weight override (§C.1) — employer, own jobs
   // only. `updateMatchWeights` saves/replaces the override;
   // `resetMatchWeights` removes it so the job falls back to the employer's
@@ -518,6 +521,8 @@ export const adminAPI = {
   downloadAnalyticsSummaryPdf: (params = {}, lang = 'en') => api.get('/admin/analytics/summary-pdf', { ...getAuthHeader(), params: { ...params, lang }, responseType: 'blob' }),
   getAnalyticsOverview: (params = {}, config = {}) => api.get('/admin/analytics/overview', { ...getAuthHeader(), ...config, params }),
   getUserById: (id) => api.get(`/admin/users/${id}`, getAuthHeader()),
+  // NSRP Form 1 "For use of PESO only" block: { eligibleFor[], othersLabel, assessedBy }.
+  updatePesoAssessment: (id, payload) => api.patch(`/admin/jobseekers/${id}/peso-assessment`, payload, getAuthHeader()),
   exportUserNsrpForm1: (id) =>
     api.get(`/admin/users/${id}/nsrp-form-1/export`, { ...getAuthHeader(), responseType: 'blob' }),
   exportUserNsrpForm2: (id) =>
@@ -582,6 +587,19 @@ export const newsAPI = {
   remove: (id) => api.delete(`/news/${id}`, getAuthHeader()),
 };
 
+// Applicant government ID (server/controllers/governmentIdController.js).
+export const governmentIdAPI = {
+  get: () => api.get('/profile/government-id', getAuthHeader()),
+  // multipart: idType, idTypeOther, idNumber, consent, front, back
+  submit: (formData) => api.put('/profile/government-id', formData, getAuthFormHeader()),
+  // The file bytes, through the authenticated endpoint (owner, or an admin passing userId).
+  getFile: (side, userId) =>
+    api.get(`/profile/government-id/file/${side}`, { ...getAuthFormHeader(), responseType: 'blob', params: userId ? { userId } : {} }),
+  adminList: (params = {}) => api.get('/admin/government-id', { ...getAuthHeader(), params }),
+  // { decision: 'approve' } or { decision: 'reject', reason }
+  adminReview: (userId, payload) => api.patch(`/admin/government-id/${userId}/review`, payload, getAuthHeader()),
+};
+
 export const filesAPI = {
   getLocalFile: (ref) => api.get(resolveAssetUrl(ref), { ...getAuthHeader(), responseType: 'blob' }),
   // Resolve a private storage ref to a short-lived signed URL
@@ -641,6 +659,12 @@ export const employerAPI = {
     api.put('/employer/applications/bulk-interview', data, getAuthHeader()),
   markInterviewNoShow: (applicationId) =>
     api.put(`/employer/applications/${applicationId}/no-show`, {}, getAuthHeader()),
+  // The employer opened a pending application: it becomes Under Review (once; later calls change nothing).
+  markUnderReview: (applicationId) =>
+    api.put(`/employer/applications/${applicationId}/under-review`, {}, getAuthHeader()),
+  // A hire's employment ended: { reason, endedAt?, note? }. The application stays hired.
+  endEmployment: (applicationId, data) =>
+    api.put(`/employer/applications/${applicationId}/end-employment`, data, getAuthHeader()),
   getJobseekerProfile: (userId) => api.get(`/employer/jobseekers/${userId}`, getAuthHeader()),
   // Reusable qualification / skillset templates
   getQualificationTemplates: () =>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import { useTranslation } from "react-i18next";
 import { adminAPI } from "../services/api";
 import AppModal from "./AppModal";
@@ -7,7 +8,7 @@ import StateBlock from "./StateBlock";
 import { periodText } from "../utils/reportHistory";
 
 const DATASET_IDS = ["jobs", "employers", "applications", "hires", "jobseekers", "spes", "employer_ranking", "verification_activity", "audit_summary"];
-const FORMATS = ["csv", "xlsx", "pdf"];
+const FORMATS = ["csv", "pdf", "xlsx"];
 const EMPTY_FILTERS = { dataset: "", format: "", from: "", to: "" };
 
 // Report history in a dialog: records of reports made, newest first. It is mounted when the person opens
@@ -83,7 +84,7 @@ export default function ReportHistoryModal({ onClose, onSetUp }) {
             <label htmlFor="rh-report">{t("reportHistory.report")}</label>
             <select id="rh-report" value={filters.dataset} onChange={(event) => change({ dataset: event.target.value })}>
               <option value="">{t("reportHistory.all")}</option>
-              {DATASET_IDS.map((id) => <option key={id} value={id}>{datasetName(id)}</option>)}
+              {alphabetize(DATASET_IDS, datasetName).map((id) => <option key={id} value={id}>{datasetName(id)}</option>)}
             </select>
           </div>
           <div className="an-field">

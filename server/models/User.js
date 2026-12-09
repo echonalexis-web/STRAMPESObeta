@@ -246,12 +246,18 @@ const userSchema = new mongoose.Schema(
     educationalAttainment: {
       type: String,
       enum: [
+        // Rev 3 levels (NSRP Form 1 Rev 3 "Highest educational level"); the older values stay valid.
+        "No formal education",
+        "Elementary Level",
         "Elementary Graduate",
+        "High School Level",
         "High School Graduate",
         "Senior High School Graduate",
         "Vocational / TESDA",
+        "College Level",
         "College Undergraduate",
         "College Graduate",
+        "Post Graduate",
         "Master's Degree",
         "Doctorate",
       ],
@@ -298,11 +304,9 @@ const userSchema = new mongoose.Schema(
     resumeFile: { type: String, default: null },
     validIdFile: { type: String, default: null },
     // Metadata describing validIdFile above — which government ID the
-    // applicant submitted and its number. Verification status is
-    // deliberately out of scope here; this only covers the data-entry side
-    // the revision document asks for (ID type, number, and the already-
-    // existing upload itself). submittedAt is set server-side whenever a
-    // new validIdFile is uploaded, never from client input.
+    // applicant submitted and its number. submittedAt is set server-side
+    // whenever a new validIdFile is uploaded, never from client input; the
+    // review status lives in governmentIdVerificationStatus below.
     // Validated dynamically against the admin-maintainable SystemOption
     // catalog (category "governmentIdType") rather than a static enum —
     // item 11, markdowns/MOCK_DEFENSE_REVISION_STATUS.md.
@@ -324,6 +328,33 @@ const userSchema = new mongoose.Schema(
     // entry — items 14/15's "Other, please specify" fallback.
     governmentIdTypeOther: { type: String, default: null },
     governmentIdSubmittedAt: { type: Date, default: null },
+    // ----- Government ID verification (controllers/governmentIdController.js) -----
+    // validIdFile above is the FRONT of the ID; the back is optional (none for a passport).
+    governmentIdBackFile: { type: String, default: null },
+    // Last 4 characters only, for display ("•••• 6789").
+    governmentIdNumberMasked: { type: String, default: null },
+    // Keyed HMAC of the normalized number (services/idVerification/numberHash.js). Deterministic
+    // on purpose so the same number on two accounts can be found; never reversible.
+    governmentIdNumberHash: { type: String, default: null, select: false },
+    // SHA-256 of each uploaded file as received, to spot the same image on another account.
+    governmentIdFileHashes: { type: [String], default: undefined, select: false },
+    // Review status. Automated checks only ever set "pending_review"; only an admin sets
+    // "verified" or "rejected". Accounts that uploaded an ID before this field existed keep
+    // "not_submitted" — clients read that as "pending_review" while a file exists.
+    governmentIdVerificationStatus: {
+      type: String,
+      enum: ["not_submitted", "pending_review", "verified", "rejected"],
+      default: "not_submitted",
+    },
+    governmentIdRejectionReason: { type: String, default: null },
+    // Result of services/idVerification: flags for the reviewing officer and a 0-100 score.
+    governmentIdAutoCheck: {
+      flags: { type: [String], default: undefined },
+      score: { type: Number, default: null },
+      checkedAt: { type: Date, default: null },
+    },
+    governmentIdReviewedAt: { type: Date, default: null },
+    governmentIdReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     // Plan §2: OCR suggestions never replace the user's authoritative fields.
     governmentIdOcr: { type: governmentIdOcrSchema, default: () => ({ status: "none" }) },
     // Per-account compute budget, shared across upload aliases/instances (§2.6).
@@ -581,6 +612,10 @@ userSchema.index({ "cover.templateId": 1 }, { sparse: true });
 userSchema.index({ role: 1, isActive: 1, accountStatus: 1 });
 // Directory filter and the purge job's "due" lookup.
 userSchema.index({ deletedAt: 1, purgeAfter: 1 });
+// Government ID duplicate checks (services/idVerification) and the admin ID review queue.
+userSchema.index({ governmentIdNumberHash: 1 }, { partialFilterExpression: { governmentIdNumberHash: { $type: "string" } } });
+userSchema.index({ governmentIdFileHashes: 1 }, { partialFilterExpression: { governmentIdFileHashes: { $type: "array" } } });
+userSchema.index({ governmentIdVerificationStatus: 1, governmentIdSubmittedAt: 1 });
 // Activation lookup by token hash; partial so accounts without an invite cost nothing.
 userSchema.index(
   { "staffInvite.tokenHash": 1 },

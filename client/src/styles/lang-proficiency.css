@@ -76,13 +76,100 @@
   outline-offset: 2px;
 }
 
-/* Narrow screens: each language is a card, so no sideways scroll at 320px. */
-@media (max-width: 480px) {
+.lang-prof__name {
+  display: table-cell;
+}
+
+.lang-prof__hint {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ds-text-xs);
+  font-weight: 400;
+  color: var(--ds-muted);
+}
+
+.lang-prof__cell--end {
+  width: 52px;
+}
+
+.lang-prof__remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-muted);
+  cursor: pointer;
+}
+
+.lang-prof__remove:hover {
+  color: var(--ds-text);
+  background: var(--ds-bg);
+}
+
+.lang-prof__remove:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* "Add language or dialect": select, then a text box + button only for "Other (specify)". */
+.lang-prof__add {
+  margin-top: var(--ds-space-3);
+}
+
+.lang-prof__add-label {
+  display: block;
+  margin-bottom: var(--ds-space-1);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.lang-prof__add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.lang-prof__add-row select,
+.lang-prof__add-row input[type="text"] {
+  flex: 1 1 200px;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  padding: 6px 10px;
+  font-size: var(--ds-text-sm);
+}
+
+.lang-prof__add-btn {
+  min-height: 44px;
+  padding: 0 var(--ds-space-4);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lang-prof__add-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lang-prof__note {
+  margin: var(--ds-space-1) 0 0;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted);
+}
+
+/* Below 640px each language is a card: its name, then the five labeled boxes in two columns. */
+@media (max-width: 639px) {
   .lang-prof__table,
-  .lang-prof__table tbody,
-  .lang-prof__table tr,
-  .lang-prof__table th,
-  .lang-prof__table td {
+  .lang-prof__table tbody {
     display: block;
   }
 
@@ -95,6 +182,10 @@
   }
 
   .lang-prof__table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 var(--ds-space-2);
+    position: relative;
     border: 1px solid var(--ds-border);
     border-radius: var(--ds-radius-md);
     margin-bottom: var(--ds-space-3);
@@ -104,10 +195,19 @@
 
   .lang-prof__table th,
   .lang-prof__table td {
+    display: block;
     border: 0;
+    padding: 0;
   }
 
-  .lang-prof__table td {
+  .lang-prof__table .lang-prof__name {
+    grid-column: 1 / -1;
+    padding: var(--ds-space-1) 52px var(--ds-space-1) var(--ds-space-2);
+    background: transparent;
+    font-size: var(--ds-text-md);
+  }
+
+  .lang-prof__table td.lang-prof__cell:not(.lang-prof__cell--end) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -120,6 +220,18 @@
     font-size: var(--ds-text-sm);
     color: var(--ds-text);
     font-weight: 600;
+  }
+
+  .lang-prof__table td.lang-prof__cell--end::before {
+    content: none;
+  }
+
+  /* English and Filipino have no remove button: the empty cell takes no room. */
+  .lang-prof__table td.lang-prof__cell--end {
+    position: absolute;
+    top: var(--ds-space-1);
+    right: var(--ds-space-1);
+    width: auto;
   }
 
   .lang-prof__hit {

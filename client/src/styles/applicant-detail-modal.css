@@ -1,0 +1,539 @@
+/* Applicant detail modal (employer dashboard).
+   The applicant's profile as the employer may see it, with the application status controls beside it.
+   Mobile-first: a bottom sheet up to 767px, a centred two-column dialog from 768px.
+   Built on the design-system tokens (styles/design-system.css). */
+
+.apm-overlay {
+  position: fixed;
+  inset: 0;
+  /* Below .modal-overlay (1300) so the reject dialog and the resume viewer open on top of it. */
+  z-index: 1290;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(4, 60, 42, 0.5);
+  overscroll-behavior: contain;
+}
+
+.apm-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 94dvh;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-body);
+  border-radius: var(--ds-radius-xl) var(--ds-radius-xl) 0 0;
+  box-shadow: var(--ds-shadow-3);
+  overflow: hidden;
+  animation: apm-sheet-in var(--ds-dur-slow) var(--ds-ease);
+}
+
+.apm-modal:focus { outline: none; }
+
+@keyframes apm-sheet-in {
+  from { opacity: 0.6; transform: translateY(32px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes apm-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- close ---------- */
+.apm-close {
+  position: absolute;
+  top: var(--ds-space-3);
+  right: var(--ds-space-3);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ds-tap);
+  height: var(--ds-tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background var(--ds-dur-fast) var(--ds-ease);
+}
+
+.apm-close:hover:not(:disabled) { background: rgba(255, 255, 255, 0.3); }
+.apm-close:disabled { opacity: 0.5; cursor: not-allowed; }
+.apm-close:focus-visible { outline-color: #ffffff; }
+
+/* ---------- scroll area (hero + body) ---------- */
+.apm-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- hero: the whole header sits on the green, so the text is light ---------- */
+.apm-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--ds-green) 0%, var(--ds-green-deep) 100%);
+  color: #ffffff;
+}
+
+.apm-hero::after {
+  content: "";
+  position: absolute;
+  top: -80px;
+  right: -60px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 30px rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+}
+
+.apm-hero-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-6) var(--ds-space-4) var(--ds-space-5);
+}
+
+.apm-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: var(--ds-green-secondary);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-family: var(--ds-font-display);
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.apm-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* The right padding keeps the name clear of the close button. */
+.apm-hero-main { min-width: 0; padding-right: 48px; }
+
+.apm-hero-main h2 {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--ds-font-display);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.apm-position {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: var(--ds-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.apm-position svg { flex-shrink: 0; font-size: 12px; }
+
+.apm-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-3);
+}
+
+.apm-status,
+.apm-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+}
+
+.apm-chip {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+/* Status colours: text is at least 4.5:1 on its own tint. */
+.apm-status--pending { background: var(--ds-warning-bg); color: #7a5a00; }
+.apm-status--under_review { background: #e8effd; color: #1e429f; }
+.apm-status--shortlisted { background: #e0f4ef; color: #0b5d49; }
+.apm-status--interview_scheduled { background: #dff3f6; color: #0b5563; }
+.apm-status--interviewed { background: #e4f1e1; color: #25601a; }
+.apm-status--hired { background: #dcf3e3; color: #0a5a2c; }
+.apm-status--rejected { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.apm-status--withdrawn { background: #eceff1; color: #455a64; }
+
+/* ---------- body: status card first on a phone, main column after it ---------- */
+.apm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: 0 var(--ds-space-4) var(--ds-space-4);
+  background: var(--ds-bg);
+  padding-top: var(--ds-space-4);
+}
+
+.apm-side { order: -1; min-width: 0; }
+.apm-main { display: flex; flex-direction: column; gap: var(--ds-space-3); min-width: 0; }
+
+.apm-side-card,
+.apm-section {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-1);
+}
+
+.apm-side-card { padding: var(--ds-space-4); }
+.apm-section { padding: var(--ds-space-4); min-width: 0; }
+
+.apm-section-head,
+.apm-side-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 var(--ds-space-3);
+}
+
+.apm-section-head h3,
+.apm-side-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+  color: var(--ds-text);
+}
+
+.apm-section-head { margin-bottom: var(--ds-space-3); }
+.apm-side-title { margin-bottom: var(--ds-space-4); }
+
+.apm-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-mint);
+  color: var(--ds-green);
+  font-size: 13px;
+}
+
+/* ---------- key / value rows ---------- */
+.apm-rows { display: grid; margin: 0; }
+
+.apm-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.apm-row:first-child { padding-top: 0; }
+.apm-row:last-child { padding-bottom: 0; border-bottom: 0; }
+
+.apm-row dt { color: var(--ds-muted); font-size: var(--ds-text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.apm-row dd {
+  margin: 0;
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.apm-row dd.is-empty { color: var(--ds-muted); font-weight: 500; font-style: italic; }
+.apm-row dd a { color: var(--ds-green); text-decoration: none; }
+.apm-row dd a:hover { text-decoration: underline; }
+
+/* ---------- pills ---------- */
+.apm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.apm-pill {
+  padding: 5px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-mint);
+  color: var(--ds-green);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.apm-pill--missing {
+  background: var(--ds-warning-bg);
+  border-color: #efd98a;
+  color: #7a5a00;
+}
+
+.apm-empty { margin: 0; color: var(--ds-muted); font-size: var(--ds-text-sm); }
+
+.apm-subhead {
+  margin: var(--ds-space-3) 0 var(--ds-space-2);
+  color: var(--ds-muted);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.apm-note { margin: 0; color: var(--ds-text); font-size: var(--ds-text-sm); font-weight: 600; }
+.apm-note--bad { color: var(--ds-danger); }
+.apm-total { margin: 0 0 var(--ds-space-3); color: var(--ds-muted); font-size: var(--ds-text-sm); }
+.apm-total strong { color: var(--ds-text); }
+
+/* ---------- timeline (education / work) ---------- */
+.apm-timeline {
+  position: relative;
+  margin: 0 0 0 5px;
+  padding: 0 0 0 22px;
+  list-style: none;
+  border-left: 1px solid var(--ds-border);
+}
+
+.apm-tl-item { position: relative; padding-bottom: var(--ds-space-4); min-width: 0; }
+.apm-tl-item:last-child { padding-bottom: 0; }
+
+.apm-tl-dot {
+  position: absolute;
+  left: -28px;
+  top: 4px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ds-surface);
+  border: 2px solid var(--ds-green-secondary);
+}
+
+.apm-tl-kicker { display: block; margin-bottom: 3px; color: var(--ds-muted); font-size: var(--ds-text-xs); }
+.apm-tl-item strong { color: var(--ds-text); font-size: var(--ds-text-sm); font-weight: 700; overflow-wrap: anywhere; }
+.apm-tl-item p { margin: 3px 0 0; color: var(--ds-muted); font-size: var(--ds-text-sm); overflow-wrap: anywhere; }
+.apm-tl-item p.apm-tl-meta { font-size: var(--ds-text-xs); }
+.apm-tl-item p.apm-tl-text { color: var(--ds-text); line-height: 1.5; }
+
+.apm-tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px var(--ds-space-3);
+}
+
+.apm-tl-head span { color: var(--ds-muted); font-size: var(--ds-text-xs); font-weight: 600; }
+
+/* ---------- documents ---------- */
+.apm-docs { display: flex; flex-direction: column; gap: var(--ds-space-2); }
+
+.apm-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--ds-tap);
+  width: 100%;
+  padding: 0 var(--ds-space-4);
+  border: 1px dashed var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+  color: var(--ds-green);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease);
+}
+
+.apm-doc:hover { background: var(--ds-mint); border-color: var(--ds-green-secondary); border-style: solid; }
+
+.apm-letter {
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font-size: var(--ds-text-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- status form ---------- */
+.apm-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--ds-space-4); }
+.apm-field:last-child { margin-bottom: 0; }
+
+.apm-field label,
+.apm-label {
+  color: var(--ds-muted);
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.apm-field select,
+.apm-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  /* 16px keeps iOS from zooming the page when the field takes focus. */
+  font-family: inherit;
+  font-size: 1rem;
+  transition: border-color var(--ds-dur-fast) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease);
+}
+
+.apm-field select:focus,
+.apm-field textarea:focus {
+  outline: none;
+  border-color: var(--ds-green-secondary);
+  box-shadow: 0 0 0 3px rgba(11, 112, 75, 0.18);
+}
+
+.apm-field textarea { min-height: 96px; padding: 12px 14px; resize: vertical; }
+.apm-field select:disabled,
+.apm-field textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.apm-select {
+  min-height: var(--ds-tap);
+  padding: 0 40px 0 14px;
+  font-weight: 700;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%235a6c65' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  cursor: pointer;
+}
+
+.apm-field select.apm-select--pending { background-color: var(--ds-warning-bg); color: #7a5a00; }
+.apm-field select.apm-select--under_review { background-color: #e8effd; color: #1e429f; }
+.apm-field select.apm-select--shortlisted { background-color: #e0f4ef; color: #0b5d49; }
+.apm-field select.apm-select--interview_scheduled { background-color: #dff3f6; color: #0b5563; }
+.apm-field select.apm-select--interviewed { background-color: #e4f1e1; color: #25601a; }
+.apm-field select.apm-select--hired { background-color: #dcf3e3; color: #0a5a2c; }
+.apm-field select.apm-select--rejected { background-color: var(--ds-danger-bg); color: var(--ds-danger); }
+
+.apm-hint { margin: 0; color: var(--ds-muted); font-size: var(--ds-text-sm); line-height: 1.4; }
+.apm-hint--warn { color: var(--ds-danger); font-weight: 600; }
+.apm-plain { margin: 0; color: var(--ds-text); font-size: var(--ds-text-sm); overflow-wrap: anywhere; }
+
+/* ---------- footer ---------- */
+.apm-footer {
+  display: flex;
+  gap: var(--ds-space-3);
+  flex-shrink: 0;
+  padding: var(--ds-space-3) var(--ds-space-4) calc(var(--ds-space-3) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+}
+
+.apm-btn {
+  flex: 1 1 0;
+  min-height: var(--ds-tap);
+  padding: 0 var(--ds-space-5);
+  border-radius: var(--ds-radius-md);
+  font-family: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease);
+}
+
+.apm-btn--ghost { border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-green); }
+.apm-btn--ghost:hover:not(:disabled) { background: var(--ds-mint); }
+.apm-btn--primary { flex-grow: 2; border: 1px solid transparent; background: var(--ds-green); color: #ffffff; box-shadow: var(--ds-shadow-1); }
+.apm-btn--primary:hover:not(:disabled) { background: var(--ds-green-secondary); box-shadow: var(--ds-shadow-2); }
+.apm-btn--block { display: inline-flex; align-items: center; justify-content: center; gap: var(--ds-space-2); flex: none; width: 100%; }
+.apm-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ---------- tablet and up: centred dialog ---------- */
+@media (min-width: 768px) {
+  .apm-overlay { align-items: center; padding: var(--ds-space-6); }
+
+  .apm-modal {
+    max-width: 960px;
+    max-height: calc(100dvh - 48px);
+    border-radius: var(--ds-radius-xl);
+    animation: apm-dialog-in var(--ds-dur-slow) var(--ds-ease);
+  }
+
+  .apm-hero-row {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ds-space-6);
+    padding: var(--ds-space-8);
+  }
+
+  .apm-avatar { width: 96px; height: 96px; font-size: 34px; border-width: 4px; }
+  .apm-hero-main { flex: 1; padding-right: 56px; }
+  .apm-hero-main h2 { font-size: 1.75rem; }
+
+  .apm-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: var(--ds-space-4);
+    padding: var(--ds-space-5) var(--ds-space-8) var(--ds-space-6);
+  }
+
+  .apm-main { gap: var(--ds-space-4); }
+  .apm-side { order: 0; grid-column: 2; grid-row: 1; position: sticky; top: 0; }
+  .apm-main { grid-column: 1; grid-row: 1; }
+
+  .apm-section,
+  .apm-side-card { padding: var(--ds-space-5); }
+
+  .apm-row {
+    grid-template-columns: minmax(96px, 28%) 1fr;
+    align-items: baseline;
+    gap: var(--ds-space-3);
+  }
+
+  .apm-docs { flex-direction: row; }
+  .apm-footer { justify-content: flex-end; padding: var(--ds-space-4) var(--ds-space-8); }
+  .apm-btn { flex: 0 0 auto; min-width: 120px; }
+  .apm-btn--primary { min-width: 160px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apm-modal { animation: none; }
+  .apm-close,
+  .apm-doc,
+  .apm-btn,
+  .apm-field select,
+  .apm-field textarea { transition: none; }
+}

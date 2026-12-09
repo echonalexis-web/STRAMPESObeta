@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { alphabetize } from "../utils/alphabetize";
 import phData from "../data/philippine_provinces_cities_municipalities_and_barangays_2019v2.json";
 import { regions, parseLocationValue } from "../utils/locationParser";
 
@@ -6,11 +7,11 @@ export default function LocationSelect({ value, onChange, disabled, required = f
   const parsed = useMemo(() => parseLocationValue(value), [value]);
 
   const selectedRegion = Object.values(phData).find(r => r.region_name === parsed.region);
-  const provinces = selectedRegion ? Object.keys(selectedRegion.province_list) : [];
+  const provinces = selectedRegion ? alphabetize(Object.keys(selectedRegion.province_list)) : [];
   const selectedProvince = selectedRegion?.province_list[parsed.province];
-  const municipalities = selectedProvince ? Object.keys(selectedProvince.municipality_list) : [];
+  const municipalities = selectedProvince ? alphabetize(Object.keys(selectedProvince.municipality_list)) : [];
   const selectedMunicipality = selectedProvince?.municipality_list[parsed.city];
-  const barangays = selectedMunicipality ? selectedMunicipality.barangay_list : [];
+  const barangays = selectedMunicipality ? alphabetize(selectedMunicipality.barangay_list) : [];
 
   const buildAndEmit = (newRegion, newProvince, newCity, newBarangay) => {
     const parts = [newBarangay, newCity, newProvince, newRegion].filter(Boolean);

@@ -82,10 +82,28 @@ erDiagram
         ObjectId userId FK "unique, -> User"
         string civilStatus
         string employmentStatus
+        boolean activelyLookingForWork "null = not answered"
+        string lookingDuration
+        boolean willingToWorkImmediately
+        string availableWhen
+        boolean currentlyInSchool
+        string awardsHonors
+        boolean currentlyInTraining
+        object languageCertifications "tests, othersLabel, validityDate"
+        string[] dialects
+        string dialectOther
+        string[] twentyFirstCenturySkills "none or exactly five"
+        string[] technicalSkillsInformal
+        string technicalSkillsOther
+        object[] jobPreferences "occupation + industry, max 3"
+        date nsrpConsentAt
+        string nsrpConsentVersion
+        object pesoAssessment "staff only: eligibleFor, othersLabel, assessedBy, assessedAt"
         string[] skills
         string[] preferredIndustries
-        object[] workHistory
-        object[] eligibilities
+        object[] workHistory "incl. industry, responsibilities, relevantSkills"
+        object[] vocationalTrainings "incl. completed"
+        object[] eligibilities "incl. licenseNumber, expiryDate"
     }
 
     EMPLOYER_PROFILE {
@@ -238,7 +256,8 @@ erDiagram
   `JobApplication.interview`, and `evaluatedBy`/`decidedBy` on `SpesApplication`.
 - **User ↔ JobseekerProfile / EmployerProfile** are 1:1 extension tables (unique index on
   `userId`), splitting rarely-needed detail fields off the core `User` document instead of
-  embedding everything.
+  embedding everything. The profile follows NSRP Form 1 Rev 3, and the Form 1 export prints on the
+  Rev 3 template; `pesoAssessment` ("For use of PESO only") is written by staff only.
 - **JobVacancy ↔ JobApplication** is the core hiring pipeline (1 job : many applications).
 - **Report** and **AuditLog** use a **polymorphic reference**: `targetType` + `targetId` (a plain
   string, not an ObjectId ref) can point at a `User`, `JobVacancy`, `NewsComment`, `Announcement`,
