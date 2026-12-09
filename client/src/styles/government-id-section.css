@@ -66,7 +66,7 @@
   gap: 1rem;
 }
 .gid-uploads--single { grid-template-columns: minmax(0, 1fr); }
-.gid-upload { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.gid-upload { position: relative; display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; } /* contains the hidden .gid-file-input so it cannot stretch the page */
 .gid-file-input {
   position: absolute;
   width: 1px;
